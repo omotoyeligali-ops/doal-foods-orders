@@ -20,6 +20,9 @@ const MAX_CUSTOMER_WRITES_PER_DAY = 200;
 const MAX_EMAILS_PER_RUN = 20;
 const MAX_EMAILS_PER_DAY = 80;
 const SENDER_NAME = 'DOAL FOODS';
+// Real-time: after every order change, ping the n8n Cloud webhook so the robot reacts within seconds.
+const N8N_WEBHOOK_URL = '';      // paste the n8n Production webhook URL (…/webhook/doal-foods-order-change)
+const WEBHOOK_TOKEN = 'CHANGE-ME-too';   // same value as webhookToken in the n8n Settings node
 const HEAD = ['id', 'lane', 'status', 'date', 'time', 'name', 'phone', 'email', 'eventType', 'guests', 'total', 'paidToDate',
   'deposit', 'depositDueBy', 'balanceDueBy', 'allergy', 'notes', 'flags', 'rev', 'createdAt', 'updatedAt', 'json'];
 const STATUSES = ['NEEDS_REVIEW', 'AWAITING_PAYMENT', 'CONFIRMED', 'COMPLETED', 'NEEDS_QUOTE', 'AWAITING_DEPOSIT', 'BOOKED', 'PAID_IN_FULL', 'SERVED', 'CANCELLED'];
@@ -62,6 +65,14 @@ function deliver_(body) {
     }
   }
   return { ok: true, sent: sent, filed: filed, skipped: skipped, refused: refused, dryRun: !!body.dryRun };
+}
+/** Tell n8n an order changed. n8n re-reads the sheet itself, so the ping carries no order data. */
+function pingRobot_(id, status) {
+  if (!N8N_WEBHOOK_URL) return;
+  try {
+    UrlFetchApp.fetch(N8N_WEBHOOK_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ token: WEBHOOK_TOKEN, id: id, status: status }) });
+  } catch (x) { /* the 15-minute schedule catches anything missed */ }
 }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function digits_(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '1') d = d.slice(1); return d; }
@@ -114,6 +125,8 @@ function doPost(e) {
     const row = rowFor_(o, status);
     if (r > 0) sh.getRange(r, 1, 1, HEAD.length).setValues([row]); else sh.appendRow(row);
     sheet_('Log', ['at', 'id', 'status', 'by', 'rev']).appendRow([new Date(), o.id, status, trusted ? 'kitchen' : 'customer', o.rev || 0]);
+    lock.releaseLock();
+    pingRobot_(o.id, status);
     return out_({ ok: true });
   } finally { lock.releaseLock(); }
 }
