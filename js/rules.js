@@ -56,6 +56,8 @@
     deliveryFee: 25,
     deliveryZips: ['75088', '75089', '75030', '75040', '75041', '75042', '75043', '75044', '75048', '75098', '75182', '75081', '75080', '75082', '75150', '75149', '75087', '75032'],
     payHandle: 'Zelle or Cash App (details sent with your confirmation)',
+    backendUrl: '',              // Google Apps Script web-app URL that stores orders in the Google Sheet (published)
+    syncKey: '',                 // kitchen key for reading/updating the sheet (NEVER published)
     ownerPin: '2468',
     helperPin: '1357',
     clockOverride: null
@@ -97,7 +99,9 @@
     const prev = store.audit.length ? store.audit[store.audit.length - 1].hash : '00000000';
     const e = { at: now(store).toISOString(), actor: actor, action: action, orderId: orderId || null, detail: detail || '' };
     e.hash = fnv([prev, e.at, e.actor, e.action, e.orderId, e.detail].join('|'));
-    store.audit.push(e); return e;
+    store.audit.push(e);
+    if (orderId) { const o = store.orders.find(x => x.id === orderId); if (o) { o.updatedAt = e.at; o.rev = (o.rev || 0) + 1; } }
+    return e;
   }
   function verifyAudit(store) {
     let prev = '00000000';
@@ -174,6 +178,17 @@
 
   const sig = lines => (lines || []).filter(l => Number(l.qty) > 0).map(l => l.id + ':' + l.size + 'x' + Number(l.qty)).sort().join(',');
 
+  /** Order numbers must be unique across every phone and laptop, so customer orders get a random code. Demo data keeps DF-101… */
+  const ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function newId(store, actor) {
+    store.seq++;
+    if (actor === 'system') return 'DF-' + store.seq;
+    let id;
+    do { id = 'DF-'; for (let i = 0; i < 6; i++) id += ID_CHARS[Math.floor(Math.random() * ID_CHARS.length)]; } while (store.orders.some(o => o.id === id));
+    return id;
+  }
+  function validEmail(e) { return e === '' || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); }
+
   function fail(store, actor, action, id, code, msg) { audit(store, actor, action + '_BLOCKED', id, code); return { ok: false, errors: [{ code: code, msg: msg }] }; }
   function reject(store, actor, errors) { audit(store, actor, 'REQUEST_REJECTED', null, errors.map(e => e.code).join(',')); return { ok: false, errors: errors }; }
 
@@ -187,7 +202,9 @@
       if (String(input.address || '').trim().length < 5) errors.push({ code: 'ADDRESS', msg: 'Please enter the delivery address.' });
     }
     if (!parseDate(input.date)) errors.push({ code: 'DATE', msg: 'Please choose a date.' });
-    return { name: name, phone: phone };
+    const email = String(input.email || '').trim().toLowerCase();
+    if (!validEmail(email)) errors.push({ code: 'EMAIL', msg: 'That email address does not look right (or leave it empty).' });
+    return { name: name, phone: phone, email: email };
   }
 
   function capacityChecks(store, date, servings, isEvent, errors, excludeId) {
@@ -222,10 +239,9 @@
     if (input.allergy) flags.push('ALLERGY');
     if (String(input.notes || '').trim()) flags.push('NOTE');
     if (p.servings > S.largeFamilyServings) flags.push('LARGE');
-    store.seq++;
     const fee = input.delivery ? S.deliveryFee : 0;
     const o = {
-      id: 'DF-' + store.seq, lane: 'family', createdAt: now(store).toISOString(),
+      id: newId(store, actor), lane: 'family', email: who.email, createdAt: now(store).toISOString(),
       name: who.name, phone: who.phone, date: input.date, time: input.time || '12:00',
       delivery: !!input.delivery, zip: input.delivery ? digits(input.zip).slice(0, 5) : '', address: input.delivery ? String(input.address).trim() : '',
       notes: String(input.notes || '').trim(), allergy: !!input.allergy, flags: flags,
@@ -279,9 +295,8 @@
     const flags = ['QUOTE'];
     if (input.allergy) flags.push('ALLERGY');
     if (String(input.notes || '').trim()) flags.push('NOTE');
-    store.seq++;
     const o = {
-      id: 'DF-' + store.seq, lane: 'event', createdAt: now(store).toISOString(),
+      id: newId(store, actor), lane: 'event', email: who.email, createdAt: now(store).toISOString(),
       name: who.name, phone: who.phone, date: input.date, time: input.time || '15:00', eventType: String(input.eventType).trim(), guests: guests,
       delivery: !!input.delivery, zip: input.delivery ? digits(input.zip).slice(0, 5) : '', address: input.delivery ? String(input.address).trim() : '',
       notes: String(input.notes || '').trim(), allergy: !!input.allergy, flags: flags, dishes: dishes,
@@ -490,7 +505,7 @@
 
   const PUBLIC_RULES = ['businessName', 'tagline', 'announcement', 'dayServingsCap', 'maxEventsPerDay', 'familyLeadHours', 'familyMinOrder', 'largeFamilyServings',
     'eventLeadDays', 'eventMinGuests', 'eventMaxGuests', 'dishShare', 'depositPct', 'depositDueDays', 'balanceDueDaysBefore', 'guestLockDays', 'refundCutoffDays',
-    'maxDiscountPct', 'staffHourly', 'deliveryFee', 'deliveryZips', 'payHandle', 'orderingOpen'];
+    'maxDiscountPct', 'staffHourly', 'deliveryFee', 'deliveryZips', 'payHandle', 'orderingOpen', 'backendUrl'];
 
   /** Publishing: everything customers see, as one file. PINs and test clock are never included. */
   function exportCatalog(store, actor) {
@@ -523,6 +538,21 @@
     store.catalogVersion = cat.catalogVersion;
     audit(store, actor, 'CATALOG_LOADED', null, 'version ' + cat.catalogVersion + ' · ' + store.menu.length + ' dishes');
     return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ SYNC (shared order store in Google Sheets)
+  /** Merge orders pulled from the shared sheet: a missing order is added; a copy with more recorded changes (rev) replaces the older one. */
+  function mergeOrders(store, remote, actor) {
+    let added = 0, updated = 0, skipped = 0;
+    (remote || []).forEach(r => {
+      if (!r || typeof r.id !== 'string' || !/^DF-[A-Z0-9]{3,8}$/.test(r.id) || (r.lane !== 'family' && r.lane !== 'event') || !Array.isArray(r.lines) || !isFinite(Number(r.total))) { skipped++; return; }
+      const i = store.orders.findIndex(o => o.id === r.id);
+      if (i < 0) { store.orders.push(clone(r)); added++; }
+      else { const l = store.orders[i], rr = Number(r.rev) || 0, lr = Number(l.rev) || 0;
+        if (rr > lr || (rr === lr && String(r.updatedAt || '') > String(l.updatedAt || ''))) { store.orders[i] = clone(r); updated++; } }
+    });
+    if (added || updated || skipped) audit(store, actor || 'system', 'SYNC_MERGED', null, added + ' added, ' + updated + ' updated' + (skipped ? ', ' + skipped + ' malformed skipped' : ''));
+    return { ok: true, added: added, updated: updated, skipped: skipped };
   }
 
   function login(store, pin) { return pin && pin === store.settings.ownerPin ? 'owner' : pin && pin === store.settings.helperPin ? 'helper' : null; }
@@ -580,20 +610,20 @@
   /** Demo data (fictional customers). */
   function seedDemo(store) {
     const t = now(store), d = n => isoDate(addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), n));
-    const a = submitFamilyOrder(store, { name: 'Bisi Adeyemi', phone: '972-555-0101', date: d(3), time: '17:00', lines: [{ id: 'jollof', size: 'full', qty: 1 }, { id: 'pchicken', size: 'half', qty: 1 }] });
+    const a = submitFamilyOrder(store, { name: 'Bisi Adeyemi', phone: '972-555-0101', date: d(3), time: '17:00', lines: [{ id: 'jollof', size: 'full', qty: 1 }, { id: 'pchicken', size: 'half', qty: 1 }] }, 'system');
     if (a.ok) recordPayment(store, a.order.id, { amount: a.order.total, method: 'Zelle', reference: 'ZL-30011' }, 'owner');
-    submitFamilyOrder(store, { name: 'Ngozi Eze', phone: '469-555-0177', date: d(4), time: '12:00', allergy: true, notes: 'Grandchild allergic to shellfish, no crayfish in the fried rice', lines: [{ id: 'fried', size: 'half', qty: 1 }, { id: 'moinmoin', size: 'each', qty: 10 }] });
-    submitFamilyOrder(store, { name: 'Tunde Bakare', phone: '214-555-0144', date: d(5), time: '18:00', delivery: true, zip: '75088', address: '10 Sample Lane, Rowlett', lines: [{ id: 'egusi', size: 'half', qty: 1 }, { id: 'amala', size: 'plate', qty: 4 }] });
-    const e = submitEventRequest(store, { name: 'Grace Fellowship (demo)', phone: '972-555-0190', date: d(30), time: '16:00', eventType: 'Church anniversary', guests: 80, dishes: ['jollof', 'fried', 'pchicken', 'moinmoin'], staffCount: 2, staffHours: 4 });
+    submitFamilyOrder(store, { name: 'Ngozi Eze', phone: '469-555-0177', date: d(4), time: '12:00', allergy: true, notes: 'Grandchild allergic to shellfish, no crayfish in the fried rice', lines: [{ id: 'fried', size: 'half', qty: 1 }, { id: 'moinmoin', size: 'each', qty: 10 }] }, 'system');
+    submitFamilyOrder(store, { name: 'Tunde Bakare', phone: '214-555-0144', date: d(5), time: '18:00', delivery: true, zip: '75088', address: '10 Sample Lane, Rowlett', lines: [{ id: 'egusi', size: 'half', qty: 1 }, { id: 'amala', size: 'plate', qty: 4 }] }, 'system');
+    const e = submitEventRequest(store, { name: 'Grace Fellowship (demo)', phone: '972-555-0190', date: d(30), time: '16:00', eventType: 'Church anniversary', guests: 80, dishes: ['jollof', 'fried', 'pchicken', 'moinmoin'], staffCount: 2, staffHours: 4 }, 'system');
     if (e.ok) { approveQuote(store, e.order.id, 'owner', { discountPct: 5, note: 'Repeat client, 5% loyalty discount' }); recordPayment(store, e.order.id, { amount: e.order.deposit, method: 'Zelle', reference: 'ZL-30022' }, 'owner'); }
-    submitEventRequest(store, { name: 'Ada & Femi (demo)', phone: '214-555-0155', date: d(45), time: '18:00', eventType: 'Wedding reception', guests: 100, dishes: ['jollof', 'ofada', 'pgoat', 'assorted', 'amala'], delivery: true, zip: '75089', address: 'Demo Banquet Hall, Rowlett', staffCount: 4, staffHours: 5, notes: 'Bride wants a small tasting first' });
+    submitEventRequest(store, { name: 'Ada & Femi (demo)', phone: '214-555-0155', date: d(45), time: '18:00', eventType: 'Wedding reception', guests: 100, dishes: ['jollof', 'ofada', 'pgoat', 'assorted', 'amala'], delivery: true, zip: '75089', address: 'Demo Banquet Hall, Rowlett', staffCount: 4, staffHours: 5, notes: 'Bride wants a small tasting first' }, 'system');
   }
 
   const api = {
     DEFAULT_MENU, DEFAULT_SETTINGS, createStore, now, isoDate, parseDate, addDays, daysUntil, normPhone, money,
     priceLines, suggestEventLines, quoteTotals, usage, submitFamilyOrder, submitEventRequest, clearReview, approveQuote, changeGuests,
     amountDue, recordPayment, cancelOrder, markCompleted, expireHolds, updateSettings, updatePrice, login,
-    updateDish, addDish, exportCatalog, importCatalog,
+    updateDish, addDish, exportCatalog, importCatalog, mergeOrders,
     statusOf, prepList, calendar, metrics, lookupOrder, toCSV, seedDemo, audit, verifyAudit, getOrder
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else global.DOAL = api;

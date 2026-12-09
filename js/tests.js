@@ -131,6 +131,12 @@
         check('Published catalog carries no PINs; another device loads it and sees the change', pub.ok && !('ownerPin' in pub.catalog.settings) && D.importCatalog(other, pub.catalog, 'system').ok && D.getOrder(other, 'x') === undefined && other.menu.find(m => m.id === 'pgoat').hidden === true);
         const badCat = JSON.parse(JSON.stringify(pub.catalog)); badCat.catalogVersion = 99; badCat.menu[0].sizes[0].price = -5;
         check('A tampered catalog (negative price) is refused whole', code(D.importCatalog(other, badCat, 'system')) === 'BAD_CATALOG' && other.menu[0].sizes[0].price === 70);
+        const phoneStore = fresh(), kitchenStore = fresh();
+        const po = D.submitFamilyOrder(phoneStore, fam({ phone: '469-555-0660', email: 'ada@example.com' }));
+        D.mergeOrders(kitchenStore, JSON.parse(JSON.stringify(phoneStore.orders)), 'owner');
+        D.recordPayment(kitchenStore, po.order.id, { amount: po.order.total, reference: 'ZL-5009' }, 'owner');
+        const m2 = D.mergeOrders(phoneStore, JSON.parse(JSON.stringify(kitchenStore.orders)), 'system');
+        check('Shared store: an order placed on a phone reaches the kitchen, and the paid copy syncs back (newer wins); malformed rows skipped', m2.updated === 1 && D.statusOf(phoneStore.orders[0]) === 'CONFIRMED' && D.mergeOrders(kitchenStore, [{ id: 'bad' }], 'system').skipped === 1);
         D.updateSettings(s, { orderingOpen: false }, 'owner');
         check('Off switch: new family order and event both refused', code(D.submitFamilyOrder(s, fam({ phone: '469-555-0700' }))) === 'ORDERING_PAUSED' && code(D.submitEventRequest(s, evt({ phone: '469-555-0701', date: '2027-02-06' }))) === 'ORDERING_PAUSED');
         check('Audit intact, then an edited entry is detected', D.verifyAudit(s) === -1 && ((s.audit[2].detail = 'edited'), D.verifyAudit(s) === 2));

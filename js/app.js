@@ -3,9 +3,45 @@
   'use strict';
   const D = window.DOAL, KEY = 'doal_order_desk_v2', app = document.getElementById('app');
   function load() { try { const r = localStorage.getItem(KEY); if (r) return D.createStore(JSON.parse(r)); } catch (e) { /* ignore */ } const s = D.createStore(); D.seedDemo(s); return s; }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* memory only */ } }
-  let store = load(); save();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* memory only */ } pushChanged(); }
+
+  // ---------- SYNC with the shared Google Sheet (Apps Script web app). Every change is pushed; the kitchen pulls.
+  const pushed = {};            // order id -> rev already sent from this browser
+  let syncState = { at: null, msg: 'Not connected', busy: false };
+  function trusted() { return !!(ui && ui.role && S().syncKey); }
+  function pushChanged(all) {
+    const url = S().backendUrl; if (!url) return;
+    store.orders.forEach(o => {
+      const rev = o.rev || 0;
+      if (!all && pushed[o.id] === rev) return;
+      const known = o.id in pushed;
+      pushed[o.id] = rev;
+      if (!trusted() && known && !all && ['CANCELLED', 'NEEDS_QUOTE'].indexOf(D.statusOf(o)) < 0) return;   // customers may only create, cancel or change guests
+      fetch(url, { method: 'POST', body: JSON.stringify({ order: o, status: D.statusOf(o), key: trusted() ? S().syncKey : '' }) })
+        .then(r => r.json()).then(j => { if (!j.ok) { delete pushed[o.id]; syncState.msg = 'Sheet refused ' + o.id + ': ' + j.error; } })
+        .catch(() => { delete pushed[o.id]; syncState.msg = 'Could not reach the sheet; will retry.'; });
+    });
+  }
+  function pullOrders(cb) {
+    const url = S().backendUrl;
+    if (!url || !S().syncKey) { syncState.msg = 'Add the sheet URL and kitchen key in Settings → Automation.'; if (cb) cb(); return; }
+    syncState.busy = true;
+    fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(S().syncKey), { cache: 'no-store' })
+      .then(r => r.json()).then(j => {
+        if (!j.ok) throw new Error(j.error || 'refused');
+        const m = D.mergeOrders(store, j.orders, 'system');
+        const rel = D.expireHolds(store, 'system');
+        syncState.msg = 'Synced: ' + m.added + ' new, ' + m.updated + ' updated' + (rel.length ? ', released ' + rel.length + ' unpaid hold(s)' : '') + '.';
+      })
+      .catch(e => { syncState.msg = 'Sync failed: ' + e.message; })
+      .then(() => { syncState.busy = false; syncState.at = new Date(); pushChanged(true); try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } if (cb) cb(); });
+  }
+  setInterval(() => { if (ui.role && ui.view === 'kitchen' && S().backendUrl && !syncState.busy) pullOrders(() => { if (!document.querySelector('dialog[open]')) render(); }); }, 60000);
+  let ui = null;
+  let store = load();
+  store.orders.forEach(o => { pushed[o.id] = o.rev || 0; });
   const ART = window.DOAL_ART;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ }
   // Every customer's browser picks up the owner's latest published catalog (data/catalog.json in the repo).
   try {
     fetch('data/catalog.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(cat => {
@@ -14,7 +50,7 @@
       if (r.ok && !r.skipped) { save(); render(); }
     }).catch(() => {});
   } catch (e) { /* offline or file missing: keep local data */ }
-  const ui = { view: 'order', lane: 'family', role: null, tab: 'orders', cart: {}, fam: { delivery: false, time: '17:00' }, ev: { dishes: [], time: '16:00', staffCount: 0, staffHours: 4, delivery: false }, result: null, laneFilter: 'all' };
+  ui = { view: 'order', lane: 'family', role: null, tab: 'orders', cart: {}, fam: { delivery: false, time: '17:00' }, ev: { dishes: [], time: '16:00', staffCount: 0, staffHours: 4, delivery: false }, result: null, laneFilter: 'all' };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = D.money;
@@ -46,6 +82,7 @@
   function contactFields(f, key) {
     return '<label>Name</label><input type="text" data-' + key + '="name" value="' + esc(f.name) + '">' +
       '<label>Phone (we confirm by text)</label><input type="tel" data-' + key + '="phone" value="' + esc(f.phone) + '" placeholder="972-555-0100">' +
+      '<label>Email (optional: for your receipt and reminders)</label><input type="email" data-' + key + '="email" value="' + esc(f.email) + '" placeholder="you@example.com">' +
       '<label class="check"><input type="checkbox" data-' + key + '="delivery"' + (f.delivery ? ' checked' : '') + '> Deliver it (+' + money(S().deliveryFee) + ', DFW east side)</label>' +
       (f.delivery ? '<label>Delivery address</label><input type="text" data-' + key + '="address" value="' + esc(f.address) + '"><label>ZIP</label><input type="text" maxlength="5" data-' + key + '="zip" value="' + esc(f.zip) + '">' : '') +
       '<label class="check"><input type="checkbox" data-' + key + '="allergy"' + (f.allergy ? ' checked' : '') + '> Someone eating this has a food allergy</label>' +
@@ -160,6 +197,7 @@
     let h = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">Kitchen</h2>' + pill(ui.role.toUpperCase()) +
       '<span class="muted">Clock: ' + D.now(store).toLocaleString() + (S().clockOverride ? ' (simulated)' : '') + '</span><button class="btn alt sm" style="margin-left:auto" data-act="logout">Sign out</button></div>';
     if (!S().orderingOpen) h += '<div class="banner bad">OFF SWITCH ON: new orders and bookings are refused.</div>';
+    h += '<div class="syncbar"><span class="dot ' + (S().backendUrl && S().syncKey ? 'on' : '') + '"></span><span>' + (S().backendUrl && S().syncKey ? 'Shared order sheet: ' : '') + esc(syncState.msg) + (syncState.at ? ' <span class="muted">(' + syncState.at.toLocaleTimeString() + ')</span>' : '') + '</span>' + (S().backendUrl ? '<button class="btn alt sm" data-act="sync"' + (syncState.busy ? ' disabled' : '') + '>' + (syncState.busy ? 'Syncing…' : 'Sync now') + '</button>' : '') + '</div>';
     h += (ui.msg || '') + '<div class="subnav">' + tabs.map(t => '<button data-act="tab" data-tab="' + t[0] + '"' + (ui.tab === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>').join('') + '</div>';
     if (ui.tab === 'orders') h += tabOrders();
     if (ui.tab === 'calendar') h += tabCalendar();
@@ -244,6 +282,10 @@
     h += '<div class="card" style="margin-top:14px"><h3>Prices</h3><table><thead><tr><th>Dish</th><th>Size</th><th>Price ($)</th></tr></thead><tbody>' +
       store.menu.map(m => m.sizes.map(z => '<tr><td>' + esc(m.name) + '</td><td>' + z.label + '</td><td><input type="number" step="0.5" data-price="' + m.id + ':' + z.size + '" value="' + z.price + '" style="max-width:110px"></td></tr>').join('')).join('') +
       '</tbody></table><button class="btn" style="margin-top:12px" data-act="savePrices">Save prices</button></div>';
+    h += '<div class="card" style="margin-top:14px"><h3>Automation: shared order sheet</h3><p class="muted">Paste the Google Apps Script web-app URL (ends in /exec) and the kitchen key you set in the script. The URL is published so customers\' orders reach the sheet; the key stays only on this device.</p>' +
+      '<label>Sheet web-app URL</label><input type="text" id="bkUrl" value="' + esc(s.backendUrl) + '" placeholder="https://script.google.com/macros/s/…/exec">' +
+      '<label>Kitchen key</label><input type="password" id="bkKey" value="' + esc(s.syncKey) + '">' +
+      '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn sm" data-act="saveBackend">Save & sync</button></div></div>';
     h += '<div class="card" style="margin-top:14px"><h3>Testing tools</h3><label>Simulate the current time</label><input type="datetime-local" id="clock" value="' + (s.clockOverride ? s.clockOverride.slice(0, 16) : '') + '" style="max-width:280px">' +
       '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt sm" data-act="setClock">Set clock</button><button class="btn alt sm" data-act="clearClock">Use real time</button><button class="btn bad sm" data-act="reset">Reset demo data</button></div></div>';
     return h;
@@ -353,10 +395,24 @@
       submitted(D.submitFamilyOrder(store, Object.assign({}, ui.fam, { lines: lines }), 'customer'), 'Family order');
     }
     if (act === 'submitEvent') submitted(D.submitEventRequest(store, Object.assign({}, ui.ev, { guests: Number(ui.ev.guests) }), 'customer'), 'Event request');
-    if (act === 'lookup') { ui.lkId = document.getElementById('lkId').value; ui.lkPhone = document.getElementById('lkPhone').value; ui.custMsg = null; const o = D.lookupOrder(store, ui.lkId, ui.lkPhone); ui.lookup = o ? o.id : 'none'; render(); }
+    if (act === 'lookup') {
+      ui.lkId = document.getElementById('lkId').value; ui.lkPhone = document.getElementById('lkPhone').value; ui.custMsg = null;
+      const o = D.lookupOrder(store, ui.lkId, ui.lkPhone); ui.lookup = o ? o.id : 'none';
+      const url = S().backendUrl;
+      if (url) {   // ask the shared sheet for the latest copy of this one order (needs order number + matching phone)
+        fetch(url + '?id=' + encodeURIComponent(ui.lkId.trim().toUpperCase()) + '&phone=' + encodeURIComponent(D.normPhone(ui.lkPhone)), { cache: 'no-store' })
+          .then(r => r.json()).then(j => { if (j.ok && j.order) { D.mergeOrders(store, [j.order], 'system'); try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } const f = D.lookupOrder(store, ui.lkId, ui.lkPhone); if (f) { ui.lookup = f.id; render(); } } }).catch(() => {});
+      }
+      render();
+    }
     if (act === 'custCancel') { const r = D.cancelOrder(store, id, 'customer', 'cancelled by customer', ui.lkPhone); save(); ui.custMsg = r.ok ? '<div class="ok">Cancelled.' + (r.order.refundDue ? ' Refund due to you: ' + money(r.order.refundDue) + '.' : r.order.paidToDate ? ' Deposit forfeited under the cancellation terms.' : '') + '</div>' : errList(r.errors); render(); }
     if (act === 'custGuests') { const r = D.changeGuests(store, id, Number(document.getElementById('newGuests').value), 'customer', ui.lkPhone); save(); ui.custMsg = r.ok ? '<div class="ok">Guest count updated. The cook will send a revised quote.</div>' : errList(r.errors); render(); }
-    if (act === 'login') { ui.role = D.login(store, document.getElementById('pin').value); ui.loginErr = !ui.role; render(); }
+    if (act === 'login') {
+      ui.role = D.login(store, document.getElementById('pin').value); ui.loginErr = !ui.role;
+      if (ui.role) { const rel = D.expireHolds(store, 'system'); if (rel.length) ui.msg = '<div class="banner info">Released ' + rel.length + ' unpaid hold(s) automatically: ' + rel.join(', ') + '</div>'; save(); pullOrders(render); }
+      render();
+    }
+    if (act === 'sync') { pullOrders(render); render(); }
     if (act === 'logout') { ui.role = null; ui.msg = null; render(); }
     if (act === 'tab') { ui.tab = b.dataset.tab; ui.msg = null; render(); }
     if (act === 'expire') { const ids = D.expireHolds(store, ui.role); flash({ ok: true }, ids.length ? 'Released ' + ids.length + ' hold(s): ' + ids.join(', ') : 'No holds are due for release.'); }
@@ -380,6 +436,11 @@
     if (act === 'kill') { const next = !S().orderingOpen; flash(D.updateSettings(store, { orderingOpen: next }, ui.role), 'Orders are now ' + (next ? 'OPEN' : 'PAUSED') + '.'); }
     if (act === 'saveSettings') { const p = {}; app.querySelectorAll('[data-set]').forEach(i => { p[i.dataset.set] = i.dataset.set === 'deliveryZips' ? i.value.split(',').map(z => z.trim()).filter(Boolean) : Number(i.value); }); const r = D.updateSettings(store, p, ui.role); flash(r, r.changed && r.changed.length ? 'Saved: ' + r.changed.join('; ') : 'No changes.'); }
     if (act === 'savePrices') { const ch = []; app.querySelectorAll('[data-price]').forEach(i => { const k = i.dataset.price.split(':'); const r = D.updatePrice(store, k[0], k[1], i.value, ui.role); if (r.changed) ch.push.apply(ch, r.changed); }); flash({ ok: true }, ch.length ? 'Saved: ' + ch.join('; ') : 'No changes.'); }
+    if (act === 'saveBackend') {
+      const url = document.getElementById('bkUrl').value.trim(), key = document.getElementById('bkKey').value.trim();
+      if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { flash({ ok: false, errors: [{ msg: 'That does not look like an Apps Script web-app URL (https://script.google.com/macros/s/…/exec).' }] }); return; }
+      const r = D.updateSettings(store, { backendUrl: url, syncKey: key }, ui.role); flash(r, 'Saved. Syncing with the sheet… Publish the Storefront so customers\' orders go to the sheet too.'); pullOrders(render);
+    }
     if (act === 'setClock') { const v = document.getElementById('clock').value; if (v) flash(D.updateSettings(store, { clockOverride: v + ':00' }, ui.role), 'Clock set to ' + v); }
     if (act === 'clearClock') flash(D.updateSettings(store, { clockOverride: null }, ui.role), 'Using real time.');
     if (act === 'reset') { if (confirm('Erase everything in this browser and reload the demo data?')) { store = D.createStore(); D.seedDemo(store); ui.cart = {}; flash({ ok: true }, 'Demo data reset.'); } }
