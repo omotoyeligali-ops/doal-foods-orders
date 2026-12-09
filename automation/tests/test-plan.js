@@ -4,7 +4,7 @@ const { plan } = require('../plan.js');
 let ok = 0, bad = 0; const t = (l, c) => { console.log((c ? '✓ ' : '✗ ') + l); c ? ok++ : bad++; };
 const s = D.createStore(); s.settings.clockOverride = '2026-12-07T10:00:00';
 const OPT = { ownerEmail: 'owner@example.com', today: '2026-12-07' };
-const fam = (over) => Object.assign({ name: 'Ada Obi', phone: '972-555-0100', email: 'ada@example.com', date: '2026-12-10', lines: [{ id: 'jollof', size: 'full', qty: 1 }] }, over);
+const fam = (over) => Object.assign({ agreeTerms: true, name: 'Ada Obi', phone: '972-555-0100', email: 'ada@example.com', date: '2026-12-10', lines: [{ id: 'jollof', size: 'full', qty: 1 }] }, over);
 
 const f = D.submitFamilyOrder(s, fam()).order;
 D.recordPayment(s, f.id, { amount: f.total, reference: 'ZL-1' }, 'owner');
@@ -18,7 +18,7 @@ const a = D.submitFamilyOrder(s, fam({ phone: '469-555-0101', allergy: true, not
 r = plan(s.orders, ['receipt:' + f.id + ':ZL-1', 'confirmed:' + f.id], Object.assign({ mode: 'frequent' }, OPT));
 t('Allergy order → ALLERGY alert to the owner, no confirmation to customer', r.messages.length === 1 && r.messages[0].to === 'owner@example.com' && /^ALLERGY/.test(r.messages[0].subject));
 
-const e = D.submitEventRequest(s, { name: 'Grace Church', phone: '214-555-0200', email: 'church@example.com', date: '2027-01-09', eventType: 'Anniversary', guests: 80, dishes: ['jollof', 'pchicken'] }).order;
+const e = D.submitEventRequest(s, { agreeTerms: true, name: 'Grace Church', phone: '214-555-0200', email: 'church@example.com', date: '2027-01-09', eventType: 'Anniversary', guests: 80, dishes: ['jollof', 'pchicken'] }).order;
 D.approveQuote(s, e.id, 'owner', {});
 let sent = new Set(['receipt:' + f.id + ':ZL-1', 'confirmed:' + f.id, 'alert:' + a.id + ':NEEDS_REVIEW']);
 r = plan(s.orders, sent, Object.assign({ mode: 'frequent' }, OPT));
@@ -47,4 +47,12 @@ for (let i = 0; i < 30; i++) { const x = D.submitFamilyOrder(big, fam({ phone: '
 r = plan(big.orders, [], Object.assign({ mode: 'frequent', maxPerRun: 20 }, OPT));
 t('Cap: 60 due messages → 20 sent this run, 40 held for later', r.messages.length === 20 && r.held === 40);
 t('The robot never changes orders (input untouched)', JSON.stringify(big.orders) === JSON.stringify(JSON.parse(JSON.stringify(big.orders))) && big.orders.every(o => o.confirmed));
+const cx = D.createStore(); cx.settings.clockOverride = '2026-12-07T10:00:00';
+const co = D.submitFamilyOrder(cx, fam({ phone: '972-555-0199', date: '2026-12-10', time: '17:00' })).order;
+D.recordPayment(cx, co.id, { amount: co.total, reference: 'ZL-77' }, 'owner');
+cx.settings.clockOverride = '2026-12-09T07:00:00';
+D.cancelOrder(cx, co.id, 'customer', 'Trip came up', '972-555-0199', { code: 'change_of_plans' });
+r = plan(cx.orders, ['receipt:' + co.id + ':ZL-77', 'confirmed:' + co.id], Object.assign({ mode: 'frequent' }, OPT));
+const ow = r.messages.find(m => m.to === 'owner@example.com'), cu = r.messages.find(m => m.kind === 'cancellation');
+t('Customer cancels 34 h before: owner alerted at once with reason, refund ($65) and amount kept; customer gets a written record', !!ow && /Cancelled by customer/.test(ow.subject) && /Trip came up/.test(ow.body) && /refund due under the policy: \$65\.00/.test(ow.body) && !!cu && /\$65\.00 of \$130\.00/.test(cu.body));
 console.log(ok + ' passed, ' + bad + ' failed'); process.exit(bad ? 1 : 0);
