@@ -51,6 +51,13 @@
     balanceDueDaysBefore: 2,     // event balance due this many days before the event
     guestLockDays: 7,            // final guest count locks this many days before the event
     refundCutoffDays: 14,        // cancel at least this many days out → deposit refunded; later → forfeited
+    eventNoRefundDays: 3,        // cancel inside this many days of the event → nothing refunded (food is bought)
+    familyFullRefundHours: 48,   // family order cancelled at least this many hours ahead → full refund
+    familyPartRefundHours: 24,   // between this and the line above → partial refund
+    familyPartRefundPct: 50,     // % refunded in the partial window; inside it → no refund
+    serviceArea: 'Rowlett, Garland, Rockwall & the DFW east side',
+    contactPhone: '',            // shown in the footer when filled in
+    contactEmail: '',
     maxDiscountPct: 10,
     staffHourly: 30,             // serving staff, $ per person-hour
     deliveryFee: 25,
@@ -142,13 +149,21 @@
     return { lines: out, subtotal: sub / 100, servings: servings };
   }
 
+  const SPICE = ['Mild', 'Medium', 'Hot', 'Extra hot'];
   /** Planning RULE for events: each chosen pan dish serves dishShare × guests; plate/each items are one per guest. */
-  function suggestEventLines(store, guests, dishIds) {
-    const S = store.settings, out = [];
+  /** How many guests a chosen dish is planned for: the customer's own number, else the rule (pans: dishShare × guests; plates: everyone). */
+  function eatersFor(store, guests, m, plan) {
+    const n = Number(plan && plan.eaters);
+    if (Number.isInteger(n) && n >= 1 && n <= guests) return n;
+    return m.sizes[0].size === 'plate' || m.sizes[0].size === 'each' ? guests : Math.ceil(guests * store.settings.dishShare);
+  }
+  function suggestEventLines(store, guests, dishIds, plans) {
+    const out = [];
     (dishIds || []).forEach(id => {
       const m = menuItem(store, id); if (!m) return;
-      if (m.sizes[0].size === 'plate' || m.sizes[0].size === 'each') { out.push({ id: id, size: m.sizes[0].size, qty: guests }); return; }
-      let need = Math.ceil(guests * S.dishShare);
+      const eat = eatersFor(store, guests, m, (plans || {})[id]);
+      if (m.sizes[0].size === 'plate' || m.sizes[0].size === 'each') { out.push({ id: id, size: m.sizes[0].size, qty: eat }); return; }
+      let need = eat;
       const full = Math.floor(need / 25); need -= full * 25;
       let half = 0, extraFull = 0;
       if (need > 12) extraFull = 1; else if (need > 0) half = 1;
@@ -192,14 +207,16 @@
   function fail(store, actor, action, id, code, msg) { audit(store, actor, action + '_BLOCKED', id, code); return { ok: false, errors: [{ code: code, msg: msg }] }; }
   function reject(store, actor, errors) { audit(store, actor, 'REQUEST_REJECTED', null, errors.map(e => e.code).join(',')); return { ok: false, errors: errors }; }
 
-  function commonChecks(store, input, errors) {
+  function commonChecks(store, input, errors, actor, isEvent) {
     const name = String(input.name || '').trim(), phone = normPhone(input.phone);
+    if (actor === 'customer' && !input.agreeTerms) errors.push({ code: 'TERMS', msg: 'Please tick that you have read the cancellation and refund policy.' });
     if (name.length < 2) errors.push({ code: 'NAME', msg: 'Please enter your name.' });
     if (phone.length !== 10) errors.push({ code: 'PHONE', msg: 'Please enter a 10-digit US phone number.' });
     if (input.delivery) {
       const zip = digits(input.zip).slice(0, 5);
-      if (store.settings.deliveryZips.indexOf(zip) < 0) errors.push({ code: 'OUT_OF_ZONE', msg: 'We do not deliver to ZIP ' + (zip || '(blank)') + '. Pickup is available.' });
-      if (String(input.address || '').trim().length < 5) errors.push({ code: 'ADDRESS', msg: 'Please enter the delivery address.' });
+      if (!/^\d{5}$/.test(zip)) errors.push({ code: 'ZIP', msg: 'Please enter the 5-digit ZIP of the ' + (isEvent ? 'venue' : 'delivery address') + '.' });
+      else if (!isEvent && store.settings.deliveryZips.indexOf(zip) < 0) errors.push({ code: 'OUT_OF_ZONE', msg: 'We do not deliver to ZIP ' + zip + '. Pickup is available.' });
+      if (String(input.address || '').trim().length < 5) errors.push({ code: 'ADDRESS', msg: isEvent ? 'Please enter the event venue address.' : 'Please enter the delivery address.' });
     }
     if (!parseDate(input.date)) errors.push({ code: 'DATE', msg: 'Please choose a date.' });
     const email = String(input.email || '').trim().toLowerCase();
@@ -218,12 +235,53 @@
     if (d) errors.push({ code: 'DUPLICATE', msg: 'This looks like a repeat of ' + d.id + '. Check your order status instead.' });
   }
 
+  // ------------------------------------------------------------------ CANCELLATION POLICY (one rule for customers, kitchen and robot)
+  const CANCEL_CODES = {
+    change_of_plans: 'Change of plans', postponed: 'Event postponed or called off', mistake: 'Ordered by mistake',
+    other_caterer: 'Going with another option', price: 'Price', customer_request: 'Customer asked to cancel',
+    no_payment: 'Customer did not pay', kitchen: 'DOAL FOODS cannot fulfil the order', declined: 'Declined by DOAL FOODS', other: 'Other'
+  };
+  const CUSTOMER_CODES = ['change_of_plans', 'postponed', 'mistake', 'other_caterer', 'price', 'other'];
+  const OWNER_CODES = ['customer_request', 'no_payment', 'kitchen', 'other'];
+
+  /** Plain-language policy shown before ordering and before cancelling. */
+  function policyLines(store) {
+    const S = store.settings;
+    return [
+      'Family orders: cancel ' + S.familyFullRefundHours + '+ hours before pickup/delivery for a full refund; ' + S.familyPartRefundHours + '–' + S.familyFullRefundHours + ' hours before, ' + S.familyPartRefundPct + '% is refunded (ingredients are already bought); less than ' + S.familyPartRefundHours + ' hours before, no refund.',
+      'Events: cancel ' + S.refundCutoffDays + '+ days before for a full refund. From ' + S.refundCutoffDays + ' days to ' + S.eventNoRefundDays + ' days before, the ' + S.depositPct + '% deposit is kept and anything paid above it is refunded. Inside ' + S.eventNoRefundDays + ' days, nothing is refunded.',
+      'Once the kitchen marks an order "cooking started", it can no longer be refunded.',
+      'The guest count can be changed until ' + S.guestLockDays + ' days before the event.',
+      'If DOAL FOODS has to cancel, you get every cent back.'
+    ];
+  }
+
+  /** What a cancellation right now would refund, and why. Never moves money; the owner pays refunds by hand. */
+  function refundPreview(store, o, code, goodwill) {
+    const S = store.settings, paid = o.paidToDate || 0;
+    const out = (refund, why) => ({ paid: paid, refund: refund, kept: Math.round((paid - refund) * 100) / 100, why: why });
+    if (!paid) return out(0, 'Nothing has been paid, so nothing is owed either way.');
+    if (code === 'kitchen' || code === 'declined') return out(paid, 'DOAL FOODS is cancelling, so the full amount is refunded.');
+    if (goodwill) return out(paid, 'Refunded in full as a goodwill gesture by the owner.');
+    if (o.cooking) return out(0, 'Cooking had already started, so the payment covers food and ingredients already used.');
+    if (o.lane === 'family') {
+      const h = (at(o.date, o.time) - now(store)) / 36e5;
+      if (h >= S.familyFullRefundHours) return out(paid, 'More than ' + S.familyFullRefundHours + ' hours before the order: full refund.');
+      if (h >= S.familyPartRefundHours) { const r = Math.round(cents(paid) * S.familyPartRefundPct / 100) / 100; return out(r, 'Less than ' + S.familyFullRefundHours + ' hours before: ingredients are bought, so ' + S.familyPartRefundPct + '% is refunded.'); }
+      return out(0, 'Less than ' + S.familyPartRefundHours + ' hours before: the food is being prepared, so no refund.');
+    }
+    const d = daysUntil(store, o.date);
+    if (d >= S.refundCutoffDays) return out(paid, S.refundCutoffDays + '+ days before the event: full refund.');
+    if (d >= S.eventNoRefundDays) { const r = Math.max(0, (cents(paid) - cents(o.deposit)) / 100); return out(r, 'Less than ' + S.refundCutoffDays + ' days before the event: the deposit (' + money(o.deposit) + ') is kept' + (r ? '; the rest is refunded.' : '.')); }
+    return out(0, 'Less than ' + S.eventNoRefundDays + ' days before the event: food and staff are committed, so no refund.');
+  }
+
   // ------------------------------------------------------------------ LANE 1: FAMILY ORDER
   function submitFamilyOrder(store, input, actor) {
     actor = actor || 'customer';
     const S = store.settings, errors = [];
     if (!S.orderingOpen) return reject(store, actor, [{ code: 'ORDERING_PAUSED', msg: 'DOAL FOODS is not taking orders right now.' }]);
-    const who = commonChecks(store, input, errors);
+    const who = commonChecks(store, input, errors, actor, false);
     const when = at(input.date, input.time || '12:00');
     if (when && (when - now(store)) / 36e5 < S.familyLeadHours) errors.push({ code: 'TOO_SOON', msg: 'Family orders need at least ' + S.familyLeadHours + ' hours notice.' });
     const lines = (input.lines || []).filter(l => Number(l.qty) > 0);
@@ -247,7 +305,8 @@
       notes: String(input.notes || '').trim(), allergy: !!input.allergy, flags: flags,
       lines: p.lines, subtotal: p.subtotal, deliveryFee: fee, total: (cents(p.subtotal) + cents(fee)) / 100, servings: p.servings, dupKey: sig(lines),
       reviewRequired: flags.length > 0, reviewCleared: false, reviewNote: '',
-      paidToDate: 0, payments: [], receipts: [], confirmed: false, completed: false, cancelled: false, cancelReason: '', refundDue: 0
+      paidToDate: 0, payments: [], receipts: [], confirmed: false, completed: false, cancelled: false, cancelReason: '', refundDue: 0,
+      termsAccepted: actor === 'customer', cooking: false
     };
     if (actor === 'system') o.demo = true;   // demo data never leaves this browser
     store.orders.push(o);
@@ -276,17 +335,27 @@
     actor = actor || 'customer';
     const S = store.settings, errors = [];
     if (!S.orderingOpen) return reject(store, actor, [{ code: 'ORDERING_PAUSED', msg: 'DOAL FOODS is not taking bookings right now.' }]);
-    const who = commonChecks(store, input, errors);
+    const service = ['pickup', 'dropoff', 'catering'].indexOf(input.service) >= 0 ? input.service : (input.delivery ? 'dropoff' : 'pickup');
+    input = Object.assign({}, input, { delivery: service !== 'pickup' });
+    const who = commonChecks(store, input, errors, actor, true);
     const guests = Number(input.guests);
+    if (service === 'catering' && !(Number(input.staffCount) >= 1)) errors.push({ code: 'STAFF', msg: 'Full catering needs at least 1 serving staff.' });
     if (parseDate(input.date) && daysUntil(store, input.date) < S.eventLeadDays) errors.push({ code: 'TOO_SOON', msg: 'Events need at least ' + S.eventLeadDays + ' days notice. For sooner dates, call DOAL FOODS.' });
     if (!Number.isInteger(guests) || guests < S.eventMinGuests || guests > S.eventMaxGuests) errors.push({ code: 'GUESTS', msg: 'Guest count must be a whole number from ' + S.eventMinGuests + ' to ' + S.eventMaxGuests + '.' });
     (input.dishes || []).forEach(id => { const m = menuItem(store, id); if (m && m.hidden) errors.push({ code: 'UNAVAILABLE', msg: m.name + ' is not available right now.' }); });
     const dishes = (input.dishes || []).filter(id => menuItem(store, id) && !menuItem(store, id).hidden);
     if (!dishes.length) errors.push({ code: 'EMPTY', msg: 'Please choose at least one dish.' });
     if (String(input.eventType || '').trim().length < 3) errors.push({ code: 'EVENT_TYPE', msg: 'Please say what the occasion is.' });
+    const plans = {};
+    dishes.forEach(id => {
+      const p = (input.dishPlans || {})[id] || {}, m = menuItem(store, id), n = p.eaters === '' || p.eaters == null ? null : Number(p.eaters);
+      if (n !== null && Number.isInteger(guests) && (!Number.isInteger(n) || n < 1 || n > guests)) errors.push({ code: 'DISH_GUESTS', msg: m.name + ': guests eating it must be between 1 and ' + guests + '.' });
+      const spice = SPICE.indexOf(p.spice) >= 0 ? p.spice : 'Medium', note = String(p.note || '').trim().slice(0, 200);
+      plans[id] = { eaters: n, spice: spice, note: note };
+    });
     let lines = [], servings = 0;
-    if (!errors.some(e => e.code === 'GUESTS') && dishes.length) {
-      lines = suggestEventLines(store, guests, dishes);
+    if (!errors.some(e => e.code === 'GUESTS' || e.code === 'DISH_GUESTS') && dishes.length) {
+      lines = suggestEventLines(store, guests, dishes, plans);
       servings = priceLines(store, lines).servings;
       if (parseDate(input.date)) capacityChecks(store, input.date, servings, true, errors);
     }
@@ -295,9 +364,14 @@
 
     const flags = ['QUOTE'];
     if (input.allergy) flags.push('ALLERGY');
-    if (String(input.notes || '').trim()) flags.push('NOTE');
+    if (String(input.notes || '').trim() || dishes.some(id => plans[id].note)) flags.push('NOTE');
+    if (service !== 'pickup' && store.settings.deliveryZips.indexOf(digits(input.zip).slice(0, 5)) < 0) flags.push('TRAVEL');
+    if (service === 'catering') flags.push('CATERING');
     const o = {
-      id: newId(store, actor), lane: 'event', email: who.email, createdAt: now(store).toISOString(),
+      id: newId(store, actor), lane: 'event', service: service, dishPlans: plans,
+      venueName: String(input.venueName || '').trim().slice(0, 80), setupTime: String(input.setupTime || '').trim().slice(0, 5),
+      siteContact: String(input.siteContact || '').trim().slice(0, 80), accessNotes: String(input.accessNotes || '').trim().slice(0, 300),
+      termsAccepted: actor === 'customer', cooking: false, email: who.email, createdAt: now(store).toISOString(),
       name: who.name, phone: who.phone, date: input.date, time: input.time || '15:00', eventType: String(input.eventType).trim(), guests: guests,
       delivery: !!input.delivery, zip: input.delivery ? digits(input.zip).slice(0, 5) : '', address: input.delivery ? String(input.address).trim() : '',
       notes: String(input.notes || '').trim(), allergy: !!input.allergy, flags: flags, dishes: dishes,
@@ -409,19 +483,42 @@
       (o.lane === 'event' ? 'Event: ' + o.eventType + ', ' + o.date + ', ' + o.guests + ' guests.' : 'Order for ' + o.date + (o.delivery ? ', delivery.' : ', pickup.'));
   }
 
-  function cancelOrder(store, id, actor, reason, phone) {
-    const o = getOrder(store, id), S = store.settings;
+  /** Cancel with a reason. Customers may cancel their own order at any time; the refund follows the published policy. */
+  function cancelOrder(store, id, actor, reason, phone, opts) {
+    opts = opts || {};
+    const o = getOrder(store, id);
     if (!o) return fail(store, actor, 'CANCEL', id, 'NOT_FOUND', 'No such order.');
     if (o.cancelled || o.completed) return fail(store, actor, 'CANCEL', id, 'NOT_CANCELLABLE', 'Order is already closed.');
+    let code = opts.code;
     if (actor === 'customer') {
       if (normPhone(phone) !== o.phone) return fail(store, actor, 'CANCEL', id, 'FORBIDDEN', 'Phone number does not match.');
-      if (o.lane === 'family' && (at(o.date, o.time) - now(store)) / 36e5 < S.familyLeadHours) return fail(store, actor, 'CANCEL', id, 'TOO_LATE', 'Too close to the order date — please call DOAL FOODS.');
-    } else if (actor !== 'owner') return fail(store, actor, 'CANCEL', id, 'FORBIDDEN', 'Not allowed.');
-    let refund = o.paidToDate;
-    if (o.lane === 'event' && o.depositPaid && daysUntil(store, o.date) < S.refundCutoffDays) refund = Math.max(0, (cents(o.paidToDate) - cents(o.deposit)) / 100);
-    o.cancelled = true; o.cancelReason = String(reason || '').trim() || 'no reason given'; o.refundDue = refund;
-    audit(store, actor, 'ORDER_CANCELLED', o.id, o.cancelReason + (o.paidToDate ? ' · refund ' + money(refund) + ' of ' + money(o.paidToDate) : ''));
-    return { ok: true, order: o, status: statusOf(o) };
+      if (CUSTOMER_CODES.indexOf(code) < 0) return fail(store, actor, 'CANCEL', id, 'REASON', 'Please choose a reason for cancelling.');
+      if (opts.goodwill) return fail(store, actor, 'CANCEL', id, 'FORBIDDEN', 'Only the owner can waive the policy.');
+    } else if (actor === 'owner') {
+      code = code || (/^declined/.test(String(reason)) ? 'declined' : 'customer_request');
+      if (!(code in CANCEL_CODES)) return fail(store, actor, 'CANCEL', id, 'REASON', 'Unknown reason.');
+    } else return fail(store, actor, 'CANCEL', id, 'FORBIDDEN', 'Not allowed.');
+    const detail = String(reason || '').trim().slice(0, 300);
+    if ((code === 'other' || actor === 'owner') && detail.length < 3) return fail(store, actor, 'CANCEL', id, 'REASON', 'Please write a short reason.');
+    const p = refundPreview(store, o, code, !!opts.goodwill);
+    o.cancelled = true; o.cancelCode = code; o.cancelledBy = actor; o.cancelledAt = now(store).toISOString();
+    o.cancelReason = CANCEL_CODES[code] + (detail ? ': ' + detail : '');
+    o.refundDue = p.refund; o.refundRule = p.why;
+    audit(store, actor, 'ORDER_CANCELLED', o.id, o.cancelReason + (p.paid ? ' · refund ' + money(p.refund) + ' of ' + money(p.paid) + ' · ' + p.why : ''));
+    return { ok: true, order: o, status: statusOf(o), preview: p };
+  }
+
+  /** Kitchen marks food as being cooked: from here the order can no longer be refunded. Only firm (paid/booked) orders. */
+  function markCooking(store, id, actor) {
+    const o = getOrder(store, id);
+    if (!o) return fail(store, actor, 'COOKING', id, 'NOT_FOUND', 'No such order.');
+    if (actor !== 'owner' && actor !== 'helper') return fail(store, actor, 'COOKING', id, 'FORBIDDEN', 'Not allowed.');
+    const st = statusOf(o);
+    if (['CONFIRMED', 'BOOKED', 'PAID_IN_FULL'].indexOf(st) < 0) return fail(store, actor, 'COOKING', id, 'NOT_FIRM', 'Only paid (confirmed or booked) orders can go into the pot.');
+    if (o.cooking) return fail(store, actor, 'COOKING', id, 'ALREADY', 'Already marked as cooking.');
+    o.cooking = true; if (o.flags.indexOf('COOKING') < 0) o.flags.push('COOKING');
+    audit(store, actor, 'COOKING_STARTED', o.id, 'no refunds from here');
+    return { ok: true, order: o, status: st };
   }
 
   function markCompleted(store, id, actor) {
@@ -507,7 +604,8 @@
 
   const PUBLIC_RULES = ['businessName', 'tagline', 'announcement', 'dayServingsCap', 'maxEventsPerDay', 'familyLeadHours', 'familyMinOrder', 'largeFamilyServings',
     'eventLeadDays', 'eventMinGuests', 'eventMaxGuests', 'dishShare', 'depositPct', 'depositDueDays', 'balanceDueDaysBefore', 'guestLockDays', 'refundCutoffDays',
-    'maxDiscountPct', 'staffHourly', 'deliveryFee', 'deliveryZips', 'payHandle', 'orderingOpen', 'backendUrl'];
+    'maxDiscountPct', 'staffHourly', 'deliveryFee', 'deliveryZips', 'payHandle', 'orderingOpen', 'backendUrl',
+    'eventNoRefundDays', 'familyFullRefundHours', 'familyPartRefundHours', 'familyPartRefundPct', 'serviceArea', 'contactPhone', 'contactEmail'];
 
   /** Publishing: everything customers see, as one file. PINs and test clock are never included. */
   function exportCatalog(store, actor) {
@@ -544,11 +642,21 @@
 
   // ------------------------------------------------------------------ SYNC (shared order store in Google Sheets)
   /** Merge orders pulled from the shared sheet: a missing order is added; a copy with more recorded changes (rev) replaces the older one. */
+  /** A cancellation sent from a customer's phone: the refund is recomputed here from the policy, not trusted from the phone. */
+  function fixRefund(store, r, local) {
+    const base = Object.assign({}, local || r, { cancelled: false, cooking: (local && local.cooking) || r.cooking });
+    const saved = store.settings.clockOverride;
+    store.settings.clockOverride = r.cancelledAt || null;
+    const p = refundPreview(store, base, CUSTOMER_CODES.indexOf(r.cancelCode) >= 0 ? r.cancelCode : 'other', false);
+    store.settings.clockOverride = saved;
+    r.refundDue = p.refund; r.refundRule = p.why;
+  }
   function mergeOrders(store, remote, actor) {
     let added = 0, updated = 0, skipped = 0;
     (remote || []).forEach(r => {
       if (!r || typeof r.id !== 'string' || !/^DF-[A-Z0-9]{3,8}$/.test(r.id) || (r.lane !== 'family' && r.lane !== 'event') || !Array.isArray(r.lines) || !isFinite(Number(r.total))) { skipped++; return; }
       const i = store.orders.findIndex(o => o.id === r.id);
+      if (r.cancelled && r.cancelledBy === 'customer') fixRefund(store, r, i < 0 ? null : store.orders[i]);
       if (i < 0) { store.orders.push(clone(r)); added++; }
       else { const l = store.orders[i], rr = Number(r.rev) || 0, lr = Number(l.rev) || 0;
         if (rr > lr || (rr === lr && String(r.updatedAt || '') > String(l.updatedAt || ''))) { store.orders[i] = clone(r); updated++; } }
@@ -618,13 +726,13 @@
     submitFamilyOrder(store, { name: 'Tunde Bakare', phone: '214-555-0144', date: d(5), time: '18:00', delivery: true, zip: '75088', address: '10 Sample Lane, Rowlett', lines: [{ id: 'egusi', size: 'half', qty: 1 }, { id: 'amala', size: 'plate', qty: 4 }] }, 'system');
     const e = submitEventRequest(store, { name: 'Grace Fellowship (demo)', phone: '972-555-0190', date: d(30), time: '16:00', eventType: 'Church anniversary', guests: 80, dishes: ['jollof', 'fried', 'pchicken', 'moinmoin'], staffCount: 2, staffHours: 4 }, 'system');
     if (e.ok) { approveQuote(store, e.order.id, 'owner', { discountPct: 5, note: 'Repeat client, 5% loyalty discount' }); recordPayment(store, e.order.id, { amount: e.order.deposit, method: 'Zelle', reference: 'ZL-30022' }, 'owner'); }
-    submitEventRequest(store, { name: 'Ada & Femi (demo)', phone: '214-555-0155', date: d(45), time: '18:00', eventType: 'Wedding reception', guests: 100, dishes: ['jollof', 'ofada', 'pgoat', 'assorted', 'amala'], delivery: true, zip: '75089', address: 'Demo Banquet Hall, Rowlett', staffCount: 4, staffHours: 5, notes: 'Bride wants a small tasting first' }, 'system');
+    submitEventRequest(store, { name: 'Ada & Femi (demo)', phone: '214-555-0155', date: d(45), time: '18:00', eventType: 'Wedding reception', guests: 100, dishes: ['jollof', 'ofada', 'pgoat', 'assorted', 'amala'], dishPlans: { jollof: { eaters: 80, spice: 'Medium' }, ofada: { eaters: 40, spice: 'Hot', note: 'Ofada sauce extra hot, on the side' }, amala: { eaters: 40, spice: 'Mild' } }, service: 'catering', venueName: 'Demo Banquet Hall', zip: '75089', address: '100 Demo Hall Rd, Rowlett', setupTime: '16:30', siteContact: 'Ada 214-555-0155', staffCount: 4, staffHours: 5, notes: 'Bride wants a small tasting first' }, 'system');
   }
 
   const api = {
     DEFAULT_MENU, DEFAULT_SETTINGS, createStore, now, isoDate, parseDate, addDays, daysUntil, normPhone, money,
     priceLines, suggestEventLines, quoteTotals, usage, submitFamilyOrder, submitEventRequest, clearReview, approveQuote, changeGuests,
-    amountDue, recordPayment, cancelOrder, markCompleted, expireHolds, updateSettings, updatePrice, login,
+    amountDue, recordPayment, cancelOrder, markCompleted, markCooking, refundPreview, policyLines, CANCEL_CODES, CUSTOMER_CODES, OWNER_CODES, SPICE, eatersFor, expireHolds, updateSettings, updatePrice, login,
     updateDish, addDish, exportCatalog, importCatalog, mergeOrders,
     statusOf, prepList, calendar, metrics, lookupOrder, toCSV, seedDemo, audit, verifyAudit, getOrder
   };

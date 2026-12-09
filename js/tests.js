@@ -10,8 +10,8 @@
   // Fixed clock: Monday 7 Dec 2026, 10:00 am.
   const MONDAY = '2026-12-07T10:00:00';
   function fresh() { const s = D.createStore(); s.settings.clockOverride = MONDAY; return s; }
-  const fam = (over) => Object.assign({ name: 'Test Family', phone: '972-555-0100', date: '2026-12-10', time: '17:00', lines: [{ id: 'jollof', size: 'full', qty: 1 }, { id: 'pchicken', size: 'half', qty: 1 }] }, over || {});
-  const evt = (over) => Object.assign({ name: 'Test Church', phone: '214-555-0200', date: '2027-01-09', time: '16:00', eventType: 'Church anniversary', guests: 80, dishes: ['jollof', 'pchicken', 'moinmoin'], staffCount: 2, staffHours: 4 }, over || {});
+  const fam = (over) => Object.assign({ agreeTerms: true, name: 'Test Family', phone: '972-555-0100', date: '2026-12-10', time: '17:00', lines: [{ id: 'jollof', size: 'full', qty: 1 }, { id: 'pchicken', size: 'half', qty: 1 }] }, over || {});
+  const evt = (over) => Object.assign({ agreeTerms: true, name: 'Test Church', phone: '214-555-0200', date: '2027-01-09', time: '16:00', eventType: 'Church anniversary', guests: 80, dishes: ['jollof', 'pchicken', 'moinmoin'], staffCount: 2, staffHours: 4 }, over || {});
   const code = r => r && r.errors && r.errors[0] && r.errors[0].code;
   const has = (r, c) => !r.ok && r.errors.some(e => e.code === c);
 
@@ -51,6 +51,14 @@
         const b = D.recordPayment(s, r.order.id, { amount: 538, reference: 'ZL-2002' }, 'owner');
         check('Balance $538 → PAID_IN_FULL, two receipts issued', b.ok && D.statusOf(r.order) === 'PAID_IN_FULL' && r.order.receipts.length === 2);
         check('Event marked SERVED', D.markCompleted(s, r.order.id, 'owner').ok && D.statusOf(r.order) === 'SERVED');
+        const pd = D.submitEventRequest(s, evt({ phone: '214-555-0210', date: '2027-01-30', dishPlans: { jollof: { eaters: 50, spice: 'Hot', note: 'Smoky party jollof' }, moinmoin: { eaters: 40 } } }));
+        const L2 = pd.order.lines.map(l => l.qty + 'x' + l.id + ':' + l.size).sort().join(',');
+        check('Per-dish detail: Jollof for 50 guests (Hot, with note), Chicken by the rule, 40 Moin Moin → 2 full Jollof, 2 full Chicken, 40 Moin Moin', pd.ok && L2 === '2xjollof:full,2xpchicken:full,40xmoinmoin:each' && pd.order.dishPlans.jollof.spice === 'Hot' && pd.order.dishPlans.jollof.note === 'Smoky party jollof');
+        check('A dish planned for more guests than invited is refused (DISH_GUESTS)', code(D.submitEventRequest(s, evt({ phone: '214-555-0211', date: '2027-02-06', dishPlans: { jollof: { eaters: 500 } } }))) === 'DISH_GUESTS');
+        check('Full catering needs a venue address and at least 1 server; a venue outside the delivery zone is flagged TRAVEL for the quote, not refused',
+          has(D.submitEventRequest(s, evt({ phone: '214-555-0212', date: '2027-02-13', service: 'catering', staffCount: 0 })), 'STAFF') &&
+          has(D.submitEventRequest(s, evt({ phone: '214-555-0212', date: '2027-02-13', service: 'catering' })), 'ADDRESS') &&
+          D.submitEventRequest(s, evt({ phone: '214-555-0212', date: '2027-02-13', service: 'catering', venueName: 'Lakeside Hall', address: '5 Lake Rd, Plano', zip: '75024' })).order.flags.indexOf('TRAVEL') >= 0);
       }
     },
     {
@@ -100,6 +108,28 @@
         s.settings.clockOverride = '2026-12-11T09:00:00';
         const rel = D.expireHolds(s, 'system');
         check('Quote unpaid past its 3-day deposit deadline → date released', rel.indexOf(e3.order.id) >= 0 && D.statusOf(e3.order) === 'CANCELLED');
+        s.settings.clockOverride = MONDAY;
+        check('A customer must agree to the cancellation policy before ordering (TERMS)', code(D.submitFamilyOrder(s, fam({ phone: '214-555-0409', date: '2026-12-12', agreeTerms: false }))) === 'TERMS');
+        const fx = D.submitFamilyOrder(s, fam({ phone: '214-555-0410', date: '2026-12-12' }));
+        D.recordPayment(s, fx.order.id, { amount: fx.order.total, reference: 'ZL-4100' }, 'owner');
+        const pv = t => { s.settings.clockOverride = t; return D.refundPreview(s, fx.order, 'change_of_plans').refund; };
+        check('Family refund tiers on $210: 55 h before → $210, 31 h before → $105 (ingredients bought), 17 h before → $0', pv('2026-12-10T10:00:00') === 210 && pv('2026-12-11T10:00:00') === 105 && pv('2026-12-12T00:00:00') === 0);
+        s.settings.clockOverride = MONDAY;
+        check('Customer cancel without a reason is refused (REASON)', code(D.cancelOrder(s, fx.order.id, 'customer', '', '214-555-0410')) === 'REASON');
+        check('Unpaid order cannot go into the pot; helper marks this paid one "cooking started" → refund drops to $0 even 5 days out',
+          code(D.markCooking(s, D.submitFamilyOrder(s, fam({ phone: '214-555-0411', date: '2026-12-12' })).order.id, 'helper')) === 'NOT_FIRM' &&
+          D.markCooking(s, fx.order.id, 'helper').ok && D.refundPreview(s, fx.order, 'change_of_plans').refund === 0);
+        const fc = D.cancelOrder(s, fx.order.id, 'customer', 'party moved', '214-555-0410', { code: 'postponed' });
+        check('Customer cancels with a reason: recorded with the rule that applied; DOAL FOODS keeps $210', fc.ok && fx.order.refundDue === 0 && /Event postponed/.test(fx.order.cancelReason) && /Cooking had already started/.test(fx.order.refundRule));
+        const k = fresh(), ph = fresh();
+        const g = D.submitFamilyOrder(k, fam({ phone: '214-555-0412', date: '2026-12-12' }));
+        D.recordPayment(k, g.order.id, { amount: g.order.total, reference: 'ZL-4120' }, 'owner');
+        D.mergeOrders(ph, JSON.parse(JSON.stringify(k.orders)), 'system');
+        ph.settings.clockOverride = '2026-12-11T10:00:00';
+        D.cancelOrder(ph, g.order.id, 'customer', '', '214-555-0412', { code: 'mistake' });
+        const fake = JSON.parse(JSON.stringify(ph.orders)); fake[0].refundDue = 210; fake[0].cancelCode = 'kitchen';
+        D.mergeOrders(k, fake, 'system');
+        check('A phone that edits its own refund ($210, "kitchen fault") is overruled: the kitchen recomputes $105 from the policy', D.getOrder(k, g.order.id).cancelled && D.getOrder(k, g.order.id).refundDue === 105);
       }
     },
     {
