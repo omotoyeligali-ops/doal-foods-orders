@@ -14,12 +14,30 @@ DOAL FOODS is a home kitchen in the Rowlett, TX area cooking Nigerian food. Cust
 ## How to test it (about 5 minutes)
 
 1. **Order → Family order:** add dishes, pick a date at least 48 hours out, enter a name and phone, place the order.
-2. **Order → Event or party:** choose a date at least 14 days out, guests and dishes; watch the estimate; request a quote.
+2. **Order → Event or party:** choose a date at least 14 days out and the guest count; pick **Pickup, Drop-off or Full catering** (venue name, address, ZIP, setup time, on-site contact); choose dishes and give **each dish** its own guest count, spice level and note; tick the cancellation policy; request a quote.
 3. **Kitchen:** sign in with owner PIN `2468` (helper `1357` has fewer rights). Review the event quote (discount capped at 10%), record the deposit, then the balance. Try a wrong amount or a reused reference.
 4. **Calendar, Prep list, Metrics, Audit log:** see capacity per day, what to cook, money owed and every action, including blocked ones.
 5. **Storefront** (owner): edit what customers see (announcement, dish names, descriptions, photos, prices, allergens, show/hide, new dishes), then **Publish**.
 6. **Settings:** pause all orders (off switch), change capacity or terms, or simulate the clock to test lead times, the guest-count lock and deposit deadlines.
-7. **Run tests:** 5 automated test cases (51 checks) against the same rules engine.
+7. **My order → Cancel this order…:** the customer must pick a reason and sees the refund before confirming (refund tiers below). In the Kitchen, **Start cooking** locks a paid order against refunds.
+8. **Get the app:** on a phone, *Get the app* installs DOAL FOODS on the home screen (Android: Install app; iPhone: Share → Add to Home Screen).
+9. **System check** (footer link): 5 automated test cases (60 checks) against the same rules engine.
+
+Staff PINs for the demo (not shown on the customer pages): owner `2468`, helper `1357`.
+
+## Cancellation and refund policy (in the rules engine, `refundPreview`)
+
+| Lane | When the customer cancels | Refund |
+|---|---|---|
+| Family | 48+ hours before | 100% |
+| Family | 24–48 hours before (ingredients bought) | 50% |
+| Family | under 24 hours, or cooking started | 0% |
+| Event | 14+ days before | 100% |
+| Event | 3–14 days before | everything above the 50% deposit |
+| Event | under 3 days, or cooking started | 0% |
+| Any | DOAL FOODS cancels | 100% |
+
+Every customer ticks the policy before ordering, must give a reason to cancel, and sees the refund first. A refund sent from a customer's phone is recomputed by the Kitchen from the policy, so it cannot be edited. Money is in hand before cooking: family orders are paid in full first, and events are paid in full 2 days before the event.
 
 Demo customers are fictional. Data lives only in your browser; **Settings → Reset demo data** restores it.
 
@@ -27,7 +45,7 @@ Demo customers are fictional. Data lives only in your browser; **Settings → Re
 
 `automation/` adds a shared Google Sheet (orders from every device in one place) and an **n8n robot** that, on its own:
 
-- every 15 minutes emails receipts, order confirmations and event quotes, and alerts the cook to allergy notes and quotes waiting;
+- the moment an order changes (and hourly as a safety net) emails receipts, order confirmations and event quotes, and alerts the cook to allergy notes and quotes waiting;
 - every morning at 7 sends deposit and balance reminders and the cook's daily digest (what to cook, unpaid orders, overdue deposits).
 
 The app itself also releases unpaid holds automatically when the Kitchen opens or syncs. Setup steps and guards: [automation/README.md](automation/README.md).
@@ -62,9 +80,10 @@ js/rules.js       rules engine: every decision and guard
 js/app.js         UI only (renders and calls rules.js)
 js/art.js         original dish illustrations and header pattern, drawn in code
 data/catalog.json the published menu, photos and rules every customer loads
-js/tests.js       5 test cases, 51 checks (Part 7)
+js/tests.js       5 test cases, 60 checks (Part 7)
 js/run-tests.js   command-line runner:  node js/run-tests.js
 tests.html        browser test runner
+manifest.webmanifest, sw.js, icons/   installable phone app (PWA)
 automation/       shared Google Sheet script, n8n robot workflow, robot logic and their tests
 ```
 
@@ -82,6 +101,8 @@ automation/       shared Google Sheet script, n8n robot workflow, robot logic an
 | n8n | The scheduled robot (receipts, quotes, reminders, daily digest) |
 | SVG (drawn in code) | Original dish illustrations and the patterned header; no stock photos |
 | Canvas API | Shrinking the owner's uploaded dish photos before saving |
+| Web App Manifest + Service Worker (PWA) | Installing the app on Android and iPhone home screens; opens offline |
+| Python + Pillow | Drawing the app icons |
 | Claude (Anthropic) | AI assistant: drafted the code, tests and parts of the report. See AI disclosure in the report. |
 
 ## Prototype limits (honest list)

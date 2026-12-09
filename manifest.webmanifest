@@ -1,0 +1,17 @@
+{
+  "name": "DOAL FOODS — Nigerian food, family meals & events",
+  "short_name": "DOAL FOODS",
+  "description": "Order home-style Nigerian food: family meals and event catering.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8ee",
+  "theme_color": "#0b5d34",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
