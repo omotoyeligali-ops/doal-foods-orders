@@ -1,0 +1,519 @@
+/*
+ * DOAL FOODS — Order Desk
+ * One front door, two lanes:
+ *   FAMILY  — a household orders pans/trays of food for a date (paid in full before cooking)
+ *   EVENT   — a party, church event or celebration books a date (quote → deposit → balance)
+ *
+ * Every rule and guard lives HERE, in code. The UI and the test suite call the same functions.
+ * Prices, lead times, deposit terms and capacities are placeholders for DOAL FOODS to confirm.
+ */
+(function (global) {
+  'use strict';
+
+  // ------------------------------------------------------------------ DATA
+  const pan = (half, full) => [
+    { size: 'half', label: 'Half pan', price: half, servings: 12 },
+    { size: 'full', label: 'Full pan', price: full, servings: 25 }
+  ];
+  const DEFAULT_MENU = [
+    { id: 'jollof',   name: 'Jollof Rice',              kind: 'main',    sizes: pan(70, 130),  allergens: [] },
+    { id: 'fried',    name: 'Fried Rice',               kind: 'main',    sizes: pan(80, 150),  allergens: ['shellfish (shrimp)'] },
+    { id: 'ofada',    name: 'White Rice & Ofada Sauce', kind: 'main',    sizes: pan(90, 170),  allergens: ['crayfish', 'locust bean'] },
+    { id: 'beans',    name: 'Beans & Sauce',            kind: 'main',    sizes: pan(60, 110),  allergens: ['crayfish'] },
+    { id: 'porridge', name: 'Porridge & Sauce',         kind: 'main',    sizes: pan(60, 110),  allergens: ['crayfish'] },
+    { id: 'eforiro',  name: 'Efo Riro',                 kind: 'soup',    sizes: pan(90, 170),  allergens: ['crayfish', 'fish'] },
+    { id: 'egusi',    name: 'Egusi',                    kind: 'soup',    sizes: pan(90, 170),  allergens: ['melon seed', 'crayfish', 'fish'] },
+    { id: 'pchicken', name: 'Peppered Chicken',         kind: 'protein', sizes: pan(80, 150),  allergens: [] },
+    { id: 'pbeef',    name: 'Peppered Beef',            kind: 'protein', sizes: pan(90, 170),  allergens: [] },
+    { id: 'assorted', name: 'Assorted Stew',            kind: 'protein', sizes: pan(100, 190), allergens: ['offal'] },
+    { id: 'pfish',    name: 'Peppered Fish',            kind: 'protein', sizes: pan(100, 190), allergens: ['fish'] },
+    { id: 'pgoat',    name: 'Peppered Goat Meat',       kind: 'protein', sizes: pan(110, 210), allergens: [] },
+    { id: 'amala',    name: 'Amala, Gbegiri & Ewedu',   kind: 'plate',   sizes: [{ size: 'plate', label: 'Plate', price: 16, servings: 1 }], allergens: ['crayfish', 'locust bean'] },
+    { id: 'moinmoin', name: 'Moin Moin',                kind: 'side',    sizes: [{ size: 'each', label: 'Wrap', price: 4, servings: 1 }], allergens: ['egg', 'fish', 'crayfish'] }
+  ];
+
+  const DEFAULT_SETTINGS = {
+    orderingOpen: true,          // KILL SWITCH
+    dayServingsCap: 400,         // THE setting that matters most: servings the kitchen can produce per day
+    maxEventsPerDay: 1,          // events that can be served on one date
+    familyLeadHours: 48,         // family orders need at least this much notice
+    familyMinOrder: 50,          // $
+    largeFamilyServings: 60,     // family orders above this go to the owner
+    eventLeadDays: 14,           // events need at least this much notice
+    eventMinGuests: 20,
+    eventMaxGuests: 600,
+    dishShare: 0.6,              // planning rule: each chosen dish is sized to serve 60% of guests
+    depositPct: 50,              // event deposit, % of quote
+    depositDueDays: 3,           // days after quote approval to pay the deposit, else the date is released
+    balanceDueDaysBefore: 2,     // event balance due this many days before the event
+    guestLockDays: 7,            // final guest count locks this many days before the event
+    refundCutoffDays: 14,        // cancel at least this many days out → deposit refunded; later → forfeited
+    maxDiscountPct: 10,
+    staffHourly: 30,             // serving staff, $ per person-hour
+    deliveryFee: 25,
+    deliveryZips: ['75088', '75089', '75030', '75040', '75041', '75042', '75043', '75044', '75048', '75098', '75182', '75081', '75080', '75082', '75150', '75149', '75087', '75032'],
+    payHandle: 'Zelle or Cash App (details sent with your confirmation)',
+    ownerPin: '2468',
+    helperPin: '1357',
+    clockOverride: null
+  };
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function createStore(seed) {
+    const s = { version: 2, menu: clone(DEFAULT_MENU), settings: clone(DEFAULT_SETTINGS), orders: [], audit: [], seq: 100 };
+    if (seed) Object.assign(s, clone(seed));
+    return s;
+  }
+
+  // ------------------------------------------------------------------ TIME & HELPERS
+  function now(store) { const o = store.settings.clockOverride; return o ? new Date(o) : new Date(); }
+  const pad = n => String(n).padStart(2, '0');
+  function isoDate(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return isNaN(d) ? null : d;
+  }
+  function at(iso, hhmm) { const d = parseDate(iso); if (!d) return null; const t = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '12:00') || [0, 12, 0]; d.setHours(+t[1], +t[2], 0, 0); return d; }
+  function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  function daysUntil(store, iso) { const d = parseDate(iso); const t = now(store); const today = new Date(t.getFullYear(), t.getMonth(), t.getDate()); return Math.round((d - today) / 864e5); }
+  const digits = p => String(p || '').replace(/\D/g, '');
+  function normPhone(p) { let d = digits(p); if (d.length === 11 && d[0] === '1') d = d.slice(1); return d; }
+  const cents = x => Math.round(Number(x) * 100);
+  const money = x => '$' + Number(x).toFixed(2);
+  const menuItem = (s, id) => s.menu.find(m => m.id === id);
+  const sizeOf = (m, size) => m && m.sizes.find(z => z.size === size);
+  const getOrder = (s, id) => s.orders.find(o => o.id === String(id || '').trim().toUpperCase());
+
+  function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('00000000' + h.toString(16)).slice(-8); }
+
+  // ------------------------------------------------------------------ OBSERVE
+  function audit(store, actor, action, orderId, detail) {
+    const prev = store.audit.length ? store.audit[store.audit.length - 1].hash : '00000000';
+    const e = { at: now(store).toISOString(), actor: actor, action: action, orderId: orderId || null, detail: detail || '' };
+    e.hash = fnv([prev, e.at, e.actor, e.action, e.orderId, e.detail].join('|'));
+    store.audit.push(e); return e;
+  }
+  function verifyAudit(store) {
+    let prev = '00000000';
+    for (let i = 0; i < store.audit.length; i++) {
+      const e = store.audit[i];
+      if (fnv([prev, e.at, e.actor, e.action, e.orderId, e.detail].join('|')) !== e.hash) return i;
+      prev = e.hash;
+    }
+    return -1;
+  }
+
+  function statusOf(o) {
+    if (o.cancelled) return 'CANCELLED';
+    if (o.lane === 'family') {
+      if (o.completed) return 'COMPLETED';
+      if (o.confirmed) return 'CONFIRMED';
+      if (o.reviewRequired && !o.reviewCleared) return 'NEEDS_REVIEW';
+      return 'AWAITING_PAYMENT';
+    }
+    if (o.completed) return 'SERVED';
+    if (!o.quoteApproved) return 'NEEDS_QUOTE';
+    if (o.paidToDate >= o.total && o.total > 0) return 'PAID_IN_FULL';
+    if (o.depositPaid) return 'BOOKED';
+    return 'AWAITING_DEPOSIT';
+  }
+  const HOLDS = ['NEEDS_REVIEW', 'AWAITING_PAYMENT', 'CONFIRMED', 'COMPLETED', 'NEEDS_QUOTE', 'AWAITING_DEPOSIT', 'BOOKED', 'PAID_IN_FULL', 'SERVED'];
+
+  // ------------------------------------------------------------------ DECIDE: price & quantities (rules)
+  /** Price ALWAYS comes from the menu. Any price or total sent by a client is ignored. */
+  function priceLines(store, lines) {
+    const out = []; let sub = 0, servings = 0;
+    (lines || []).forEach(l => {
+      const m = menuItem(store, l.id), z = sizeOf(m, l.size), q = Number(l.qty);
+      if (!m || !z || !Number.isInteger(q) || q <= 0) return;
+      out.push({ id: m.id, name: m.name, size: z.size, label: z.label, qty: q, unit: z.price, line: (cents(z.price) * q) / 100, servings: z.servings * q });
+      sub += cents(z.price) * q; servings += z.servings * q;
+    });
+    return { lines: out, subtotal: sub / 100, servings: servings };
+  }
+
+  /** Planning RULE for events: each chosen pan dish serves dishShare × guests; plate/each items are one per guest. */
+  function suggestEventLines(store, guests, dishIds) {
+    const S = store.settings, out = [];
+    (dishIds || []).forEach(id => {
+      const m = menuItem(store, id); if (!m) return;
+      if (m.sizes[0].size === 'plate' || m.sizes[0].size === 'each') { out.push({ id: id, size: m.sizes[0].size, qty: guests }); return; }
+      let need = Math.ceil(guests * S.dishShare);
+      const full = Math.floor(need / 25); need -= full * 25;
+      let half = 0, extraFull = 0;
+      if (need > 12) extraFull = 1; else if (need > 0) half = 1;
+      if (full + extraFull) out.push({ id: id, size: 'full', qty: full + extraFull });
+      if (half) out.push({ id: id, size: 'half', qty: half });
+    });
+    return out;
+  }
+
+  function quoteTotals(store, o) {
+    const p = priceLines(store, o.lines);
+    const staff = cents(store.settings.staffHourly) * (o.staffCount || 0) * (o.staffHours || 0);
+    const fee = o.delivery ? cents(store.settings.deliveryFee) : 0;
+    const disc = Math.round((p.subtotal * 100) * (o.discountPct || 0) / 100);
+    const total = cents(p.subtotal) + staff + fee - disc;
+    return { lines: p.lines, subtotal: p.subtotal, staff: staff / 100, deliveryFee: fee / 100, discount: disc / 100, total: total / 100, servings: p.servings };
+  }
+
+  function usage(store, date, excludeId) {
+    let servings = 0, events = 0;
+    store.orders.forEach(o => {
+      if (o.date !== date || o.id === excludeId || HOLDS.indexOf(statusOf(o)) < 0) return;
+      servings += o.servings; if (o.lane === 'event') events++;
+    });
+    return { servings: servings, events: events };
+  }
+
+  const sig = lines => (lines || []).filter(l => Number(l.qty) > 0).map(l => l.id + ':' + l.size + 'x' + Number(l.qty)).sort().join(',');
+
+  function fail(store, actor, action, id, code, msg) { audit(store, actor, action + '_BLOCKED', id, code); return { ok: false, errors: [{ code: code, msg: msg }] }; }
+  function reject(store, actor, errors) { audit(store, actor, 'REQUEST_REJECTED', null, errors.map(e => e.code).join(',')); return { ok: false, errors: errors }; }
+
+  function commonChecks(store, input, errors) {
+    const name = String(input.name || '').trim(), phone = normPhone(input.phone);
+    if (name.length < 2) errors.push({ code: 'NAME', msg: 'Please enter your name.' });
+    if (phone.length !== 10) errors.push({ code: 'PHONE', msg: 'Please enter a 10-digit US phone number.' });
+    if (input.delivery) {
+      const zip = digits(input.zip).slice(0, 5);
+      if (store.settings.deliveryZips.indexOf(zip) < 0) errors.push({ code: 'OUT_OF_ZONE', msg: 'We do not deliver to ZIP ' + (zip || '(blank)') + '. Pickup is available.' });
+      if (String(input.address || '').trim().length < 5) errors.push({ code: 'ADDRESS', msg: 'Please enter the delivery address.' });
+    }
+    if (!parseDate(input.date)) errors.push({ code: 'DATE', msg: 'Please choose a date.' });
+    return { name: name, phone: phone };
+  }
+
+  function capacityChecks(store, date, servings, isEvent, errors, excludeId) {
+    const S = store.settings, u = usage(store, date, excludeId);
+    if (isEvent && u.events >= S.maxEventsPerDay) errors.push({ code: 'DATE_BOOKED', msg: date + ' already has ' + u.events + ' event(s) booked. Please choose another date.' });
+    if (u.servings + servings > S.dayServingsCap) errors.push({ code: 'DAY_FULL', msg: 'The kitchen can make ' + Math.max(0, S.dayServingsCap - u.servings) + ' more servings on ' + date + '; this order needs ' + servings + '.' });
+  }
+
+  function duplicateCheck(store, lane, phone, date, key, errors) {
+    const d = store.orders.find(o => o.lane === lane && o.phone === phone && o.date === date && !o.cancelled && o.dupKey === key);
+    if (d) errors.push({ code: 'DUPLICATE', msg: 'This looks like a repeat of ' + d.id + '. Check your order status instead.' });
+  }
+
+  // ------------------------------------------------------------------ LANE 1: FAMILY ORDER
+  function submitFamilyOrder(store, input, actor) {
+    actor = actor || 'customer';
+    const S = store.settings, errors = [];
+    if (!S.orderingOpen) return reject(store, actor, [{ code: 'ORDERING_PAUSED', msg: 'DOAL FOODS is not taking orders right now.' }]);
+    const who = commonChecks(store, input, errors);
+    const when = at(input.date, input.time || '12:00');
+    if (when && (when - now(store)) / 36e5 < S.familyLeadHours) errors.push({ code: 'TOO_SOON', msg: 'Family orders need at least ' + S.familyLeadHours + ' hours notice.' });
+    const lines = (input.lines || []).filter(l => Number(l.qty) > 0);
+    lines.forEach(l => { const m = menuItem(store, l.id); if (!m || !sizeOf(m, l.size) || !Number.isInteger(Number(l.qty)) || Number(l.qty) > 100) errors.push({ code: 'ITEM', msg: 'Check the quantity for ' + (m ? m.name : l.id) + '.' }); });
+    const p = priceLines(store, lines);
+    if (!p.lines.length) errors.push({ code: 'EMPTY', msg: 'Please add at least one dish.' });
+    else if (p.subtotal < S.familyMinOrder) errors.push({ code: 'MIN_ORDER', msg: 'Minimum family order is ' + money(S.familyMinOrder) + ' of food (yours is ' + money(p.subtotal) + ').' });
+    if (when) capacityChecks(store, input.date, p.servings, false, errors);
+    if (who.phone.length === 10 && p.lines.length) duplicateCheck(store, 'family', who.phone, input.date, sig(lines), errors);
+    if (errors.length) return reject(store, actor, errors);
+
+    const flags = [];
+    if (input.allergy) flags.push('ALLERGY');
+    if (String(input.notes || '').trim()) flags.push('NOTE');
+    if (p.servings > S.largeFamilyServings) flags.push('LARGE');
+    store.seq++;
+    const fee = input.delivery ? S.deliveryFee : 0;
+    const o = {
+      id: 'DF-' + store.seq, lane: 'family', createdAt: now(store).toISOString(),
+      name: who.name, phone: who.phone, date: input.date, time: input.time || '12:00',
+      delivery: !!input.delivery, zip: input.delivery ? digits(input.zip).slice(0, 5) : '', address: input.delivery ? String(input.address).trim() : '',
+      notes: String(input.notes || '').trim(), allergy: !!input.allergy, flags: flags,
+      lines: p.lines, subtotal: p.subtotal, deliveryFee: fee, total: (cents(p.subtotal) + cents(fee)) / 100, servings: p.servings, dupKey: sig(lines),
+      reviewRequired: flags.length > 0, reviewCleared: false, reviewNote: '',
+      paidToDate: 0, payments: [], receipts: [], confirmed: false, completed: false, cancelled: false, cancelReason: '', refundDue: 0
+    };
+    store.orders.push(o);
+    audit(store, actor, 'FAMILY_ORDER_CREATED', o.id, money(o.total) + ' · ' + o.servings + ' servings' + (flags.length ? ' · review: ' + flags.join('+') : ''));
+    return { ok: true, order: o, status: statusOf(o) };
+  }
+
+  function clearReview(store, id, actor, note) {
+    const o = getOrder(store, id);
+    if (!o) return fail(store, actor, 'REVIEW', id, 'NOT_FOUND', 'No such order.');
+    if (actor !== 'owner') return fail(store, actor, 'REVIEW', id, 'FORBIDDEN', 'Only the owner can clear a review.');
+    if (statusOf(o) !== 'NEEDS_REVIEW') return fail(store, actor, 'REVIEW', id, 'NOT_IN_REVIEW', 'Order is not waiting for review.');
+    if (o.allergy && String(note || '').trim().length < 5) return fail(store, actor, 'REVIEW', id, 'NOTE_REQUIRED', 'Allergy orders need a written note of what you checked.');
+    o.reviewCleared = true; o.reviewNote = String(note || '').trim();
+    audit(store, actor, 'REVIEW_CLEARED', o.id, o.reviewNote);
+    if (o.paidToDate >= o.total) confirmFamily(store, o);
+    return { ok: true, order: o, status: statusOf(o) };
+  }
+  function confirmFamily(store, o) {
+    if (o.cancelled || o.confirmed || o.paidToDate < o.total || (o.reviewRequired && !o.reviewCleared)) return false;
+    o.confirmed = true; audit(store, 'system', 'FAMILY_ORDER_CONFIRMED', o.id, 'paid and cleared'); return true;
+  }
+
+  // ------------------------------------------------------------------ LANE 2: EVENT / PARTY
+  function submitEventRequest(store, input, actor) {
+    actor = actor || 'customer';
+    const S = store.settings, errors = [];
+    if (!S.orderingOpen) return reject(store, actor, [{ code: 'ORDERING_PAUSED', msg: 'DOAL FOODS is not taking bookings right now.' }]);
+    const who = commonChecks(store, input, errors);
+    const guests = Number(input.guests);
+    if (parseDate(input.date) && daysUntil(store, input.date) < S.eventLeadDays) errors.push({ code: 'TOO_SOON', msg: 'Events need at least ' + S.eventLeadDays + ' days notice. For sooner dates, call DOAL FOODS.' });
+    if (!Number.isInteger(guests) || guests < S.eventMinGuests || guests > S.eventMaxGuests) errors.push({ code: 'GUESTS', msg: 'Guest count must be a whole number from ' + S.eventMinGuests + ' to ' + S.eventMaxGuests + '.' });
+    const dishes = (input.dishes || []).filter(id => menuItem(store, id));
+    if (!dishes.length) errors.push({ code: 'EMPTY', msg: 'Please choose at least one dish.' });
+    if (String(input.eventType || '').trim().length < 3) errors.push({ code: 'EVENT_TYPE', msg: 'Please say what the occasion is.' });
+    let lines = [], servings = 0;
+    if (!errors.some(e => e.code === 'GUESTS') && dishes.length) {
+      lines = suggestEventLines(store, guests, dishes);
+      servings = priceLines(store, lines).servings;
+      if (parseDate(input.date)) capacityChecks(store, input.date, servings, true, errors);
+    }
+    if (who.phone.length === 10) duplicateCheck(store, 'event', who.phone, input.date, 'event', errors);
+    if (errors.length) return reject(store, actor, errors);
+
+    const flags = ['QUOTE'];
+    if (input.allergy) flags.push('ALLERGY');
+    if (String(input.notes || '').trim()) flags.push('NOTE');
+    store.seq++;
+    const o = {
+      id: 'DF-' + store.seq, lane: 'event', createdAt: now(store).toISOString(),
+      name: who.name, phone: who.phone, date: input.date, time: input.time || '15:00', eventType: String(input.eventType).trim(), guests: guests,
+      delivery: !!input.delivery, zip: input.delivery ? digits(input.zip).slice(0, 5) : '', address: input.delivery ? String(input.address).trim() : '',
+      notes: String(input.notes || '').trim(), allergy: !!input.allergy, flags: flags, dishes: dishes,
+      lines: lines, staffCount: Number(input.staffCount) || 0, staffHours: Number(input.staffHours) || 0, discountPct: 0, dupKey: 'event',
+      subtotal: 0, total: 0, servings: servings, deposit: 0, quoteApproved: false, quoteNote: '', depositDueBy: null, balanceDueBy: null,
+      paidToDate: 0, depositPaid: false, payments: [], receipts: [], completed: false, cancelled: false, cancelReason: '', refundDue: 0, quoteVersion: 0
+    };
+    Object.assign(o, pickTotals(quoteTotals(store, o)));
+    store.orders.push(o);
+    audit(store, actor, 'EVENT_REQUESTED', o.id, o.guests + ' guests · ' + o.eventType + ' · draft ' + money(o.total) + ' · ' + flags.join('+'));
+    return { ok: true, order: o, status: statusOf(o) };
+  }
+  function pickTotals(t) { return { lines: t.lines, subtotal: t.subtotal, staff: t.staff, deliveryFee: t.deliveryFee, discount: t.discount, total: t.total, servings: t.servings }; }
+
+  /** HUMAN decision: the owner reviews, adjusts and approves every event quote. */
+  function approveQuote(store, id, actor, edits) {
+    edits = edits || {};
+    const o = getOrder(store, id), S = store.settings;
+    if (!o || o.lane !== 'event') return fail(store, actor, 'QUOTE', id, 'NOT_FOUND', 'No such event.');
+    if (actor !== 'owner') return fail(store, actor, 'QUOTE', id, 'FORBIDDEN', 'Only the owner can approve a quote.');
+    if (o.cancelled || o.completed) return fail(store, actor, 'QUOTE', id, 'CLOSED', 'Event is closed.');
+    const disc = edits.discountPct === undefined ? o.discountPct : Number(edits.discountPct);
+    if (!isFinite(disc) || disc < 0 || disc > S.maxDiscountPct) return fail(store, actor, 'QUOTE', id, 'DISCOUNT_CAP', 'Discount must be between 0% and ' + S.maxDiscountPct + '%.');
+    const note = String(edits.note || '').trim();
+    if (o.allergy && note.length < 5) return fail(store, actor, 'QUOTE', id, 'NOTE_REQUIRED', 'This event declared an allergy: write what you agreed with the client.');
+    const draft = Object.assign({}, o, {
+      lines: edits.lines ? edits.lines.filter(l => Number(l.qty) > 0) : o.lines,
+      staffCount: edits.staffCount === undefined ? o.staffCount : Number(edits.staffCount),
+      staffHours: edits.staffHours === undefined ? o.staffHours : Number(edits.staffHours),
+      discountPct: disc
+    });
+    const t = quoteTotals(store, draft);
+    if (!t.lines.length) return fail(store, actor, 'QUOTE', id, 'EMPTY', 'A quote needs at least one dish.');
+    const errs = []; capacityChecks(store, o.date, t.servings, true, errs, o.id);
+    if (errs.length) return fail(store, actor, 'QUOTE', id, errs[0].code, errs[0].msg);
+    if (t.total < o.paidToDate) return fail(store, actor, 'QUOTE', id, 'BELOW_PAID', 'New total is below what the client has already paid.');
+    Object.assign(o, { staffCount: draft.staffCount, staffHours: draft.staffHours, discountPct: disc }, pickTotals(t));
+    o.deposit = Math.round(cents(o.total) * S.depositPct / 100) / 100;
+    o.quoteApproved = true; o.quoteNote = note; o.quoteVersion++;
+    if (!o.depositPaid) o.depositDueBy = isoDate(addDays(now(store), S.depositDueDays));
+    o.balanceDueBy = isoDate(addDays(parseDate(o.date), -S.balanceDueDaysBefore));
+    audit(store, actor, 'QUOTE_APPROVED', o.id, 'v' + o.quoteVersion + ' ' + money(o.total) + (disc ? ' (−' + disc + '%)' : '') + ' · deposit ' + money(o.deposit) + (note ? ' · ' + note : ''));
+    return { ok: true, order: o, status: statusOf(o) };
+  }
+
+  /** Change control: guest count changes are free until the lock date; after it, only the owner. */
+  function changeGuests(store, id, guests, actor, phone) {
+    const o = getOrder(store, id), S = store.settings;
+    if (!o || o.lane !== 'event') return fail(store, actor, 'GUESTS', id, 'NOT_FOUND', 'No such event.');
+    if (o.cancelled || o.completed) return fail(store, actor, 'GUESTS', id, 'CLOSED', 'Event is closed.');
+    if (actor === 'customer' && normPhone(phone) !== o.phone) return fail(store, actor, 'GUESTS', id, 'FORBIDDEN', 'Phone number does not match.');
+    if (actor === 'helper') return fail(store, actor, 'GUESTS', id, 'FORBIDDEN', 'Not allowed.');
+    if (actor === 'customer' && daysUntil(store, o.date) < S.guestLockDays) return fail(store, actor, 'GUESTS', id, 'GUEST_COUNT_LOCKED', 'The guest count locked ' + S.guestLockDays + ' days before the event. Please call DOAL FOODS.');
+    const g = Number(guests);
+    if (!Number.isInteger(g) || g < S.eventMinGuests || g > S.eventMaxGuests) return fail(store, actor, 'GUESTS', id, 'GUESTS', 'Guest count out of range.');
+    const lines = suggestEventLines(store, g, o.dishes);
+    const servings = priceLines(store, lines).servings;
+    const errs = []; capacityChecks(store, o.date, servings, true, errs, o.id);
+    if (errs.length) return fail(store, actor, 'GUESTS', id, errs[0].code, errs[0].msg);
+    const before = o.guests;
+    o.guests = g; o.lines = lines; o.quoteApproved = false;
+    Object.assign(o, pickTotals(quoteTotals(store, o)));
+    audit(store, actor, 'GUESTS_CHANGED', o.id, before + ' → ' + g + ' · quote back to owner');
+    return { ok: true, order: o, status: statusOf(o) };
+  }
+
+  // ------------------------------------------------------------------ PAYMENTS (both lanes)
+  function amountDue(o) {
+    if (o.lane === 'family') return o.total - o.paidToDate;
+    if (!o.quoteApproved) return 0;
+    if (!o.depositPaid) return o.deposit;
+    return (cents(o.total) - cents(o.paidToDate)) / 100;
+  }
+
+  /** GUARD — owner only; amount must equal exactly what is due now (deposit, balance, or full total); unique reference. */
+  function recordPayment(store, id, pay, actor) {
+    const o = getOrder(store, id);
+    if (!o) return fail(store, actor, 'PAYMENT', id, 'NOT_FOUND', 'No such order.');
+    if (actor !== 'owner') return fail(store, actor, 'PAYMENT', id, 'FORBIDDEN', 'Only the owner can record a payment.');
+    if (o.cancelled) return fail(store, actor, 'PAYMENT', id, 'CANCELLED', 'Order is cancelled.');
+    if (o.lane === 'event' && !o.quoteApproved) return fail(store, actor, 'PAYMENT', id, 'NO_APPROVED_QUOTE', 'Approve the quote before taking money.');
+    const due = amountDue(o);
+    if (due <= 0) return fail(store, actor, 'PAYMENT', id, 'NOTHING_DUE', 'Nothing is due on this order.');
+    const amt = Number(pay && pay.amount);
+    const full = (cents(o.total) - cents(o.paidToDate)) / 100;
+    const okAmt = isFinite(amt) && (cents(amt) === cents(due) || (o.lane === 'event' && cents(amt) === cents(full)));
+    if (!okAmt) return fail(store, actor, 'PAYMENT', id, 'AMOUNT_MISMATCH', 'Amount ' + (isFinite(amt) ? money(amt) : '(blank)') + ' does not match what is due: ' + money(due) + (o.lane === 'event' && due !== full ? ' (or ' + money(full) + ' to pay in full)' : '') + '.');
+    const ref = String((pay && pay.reference) || '').trim();
+    if (ref.length < 4) return fail(store, actor, 'PAYMENT', id, 'REFERENCE_REQUIRED', 'Enter the Zelle / Cash App / check reference.');
+    const used = store.orders.find(x => x.payments.some(p => p.reference.toLowerCase() === ref.toLowerCase()));
+    if (used) return fail(store, actor, 'PAYMENT', id, 'REFERENCE_REUSED', 'Reference already used on ' + used.id + '.');
+    const p = { amount: amt, method: String((pay && pay.method) || 'Zelle'), reference: ref, at: now(store).toISOString() };
+    o.payments.push(p); o.paidToDate = (cents(o.paidToDate) + cents(amt)) / 100;
+    let stage = 'full';
+    if (o.lane === 'event') { stage = o.depositPaid ? 'balance' : (cents(amt) === cents(full) ? 'full' : 'deposit'); o.depositPaid = true; }
+    audit(store, actor, 'PAYMENT_RECORDED', o.id, stage + ' ' + money(amt) + ' ' + p.method + ' ref ' + ref);
+    o.receipts.push(receiptText(store, o, p, stage));
+    if (o.lane === 'family') confirmFamily(store, o);
+    return { ok: true, order: o, status: statusOf(o), receipt: o.receipts[o.receipts.length - 1] };
+  }
+
+  function receiptText(store, o, p, stage) {
+    const bal = (cents(o.total) - cents(o.paidToDate)) / 100;
+    return 'DOAL FOODS — RECEIPT for ' + o.id + '\n' +
+      'Received from: ' + o.name + '\nDate: ' + p.at.slice(0, 10) + ' · ' + p.method + ' · ref ' + p.reference + '\n' +
+      'Payment (' + stage + '): ' + money(p.amount) + '\nOrder total: ' + money(o.total) + ' · Paid to date: ' + money(o.paidToDate) + ' · Balance: ' + money(bal) +
+      (o.lane === 'event' && bal > 0 ? ' due by ' + o.balanceDueBy : '') + '\n' +
+      (o.lane === 'event' ? 'Event: ' + o.eventType + ', ' + o.date + ', ' + o.guests + ' guests.' : 'Order for ' + o.date + (o.delivery ? ', delivery.' : ', pickup.'));
+  }
+
+  function cancelOrder(store, id, actor, reason, phone) {
+    const o = getOrder(store, id), S = store.settings;
+    if (!o) return fail(store, actor, 'CANCEL', id, 'NOT_FOUND', 'No such order.');
+    if (o.cancelled || o.completed) return fail(store, actor, 'CANCEL', id, 'NOT_CANCELLABLE', 'Order is already closed.');
+    if (actor === 'customer') {
+      if (normPhone(phone) !== o.phone) return fail(store, actor, 'CANCEL', id, 'FORBIDDEN', 'Phone number does not match.');
+      if (o.lane === 'family' && (at(o.date, o.time) - now(store)) / 36e5 < S.familyLeadHours) return fail(store, actor, 'CANCEL', id, 'TOO_LATE', 'Too close to the order date — please call DOAL FOODS.');
+    } else if (actor !== 'owner') return fail(store, actor, 'CANCEL', id, 'FORBIDDEN', 'Not allowed.');
+    let refund = o.paidToDate;
+    if (o.lane === 'event' && o.depositPaid && daysUntil(store, o.date) < S.refundCutoffDays) refund = Math.max(0, (cents(o.paidToDate) - cents(o.deposit)) / 100);
+    o.cancelled = true; o.cancelReason = String(reason || '').trim() || 'no reason given'; o.refundDue = refund;
+    audit(store, actor, 'ORDER_CANCELLED', o.id, o.cancelReason + (o.paidToDate ? ' · refund ' + money(refund) + ' of ' + money(o.paidToDate) : ''));
+    return { ok: true, order: o, status: statusOf(o) };
+  }
+
+  function markCompleted(store, id, actor) {
+    const o = getOrder(store, id);
+    if (!o) return fail(store, actor, 'COMPLETE', id, 'NOT_FOUND', 'No such order.');
+    if (actor !== 'owner' && actor !== 'helper') return fail(store, actor, 'COMPLETE', id, 'FORBIDDEN', 'Not allowed.');
+    const st = statusOf(o);
+    if (st !== 'CONFIRMED' && st !== 'PAID_IN_FULL') return fail(store, actor, 'COMPLETE', id, 'NOT_READY', 'Only fully paid, confirmed orders can be handed over.');
+    o.completed = true; audit(store, actor, o.lane === 'event' ? 'EVENT_SERVED' : 'ORDER_HANDED_OVER', o.id, '');
+    return { ok: true, order: o, status: statusOf(o) };
+  }
+
+  /** TRIGGER (scheduled/manual): release dates held by unpaid orders. */
+  function expireHolds(store, actor) {
+    const t = now(store), out = [];
+    store.orders.forEach(o => {
+      if (o.cancelled || o.completed) return;
+      let why = '';
+      if (o.lane === 'family' && o.paidToDate < o.total && (at(o.date, o.time) - t) / 36e5 < store.settings.familyLeadHours) why = 'unpaid at cutoff';
+      if (o.lane === 'event' && o.quoteApproved && !o.depositPaid && o.depositDueBy && parseDate(o.depositDueBy) < new Date(t.getFullYear(), t.getMonth(), t.getDate())) why = 'deposit not paid by ' + o.depositDueBy;
+      if (why) { o.cancelled = true; o.cancelReason = 'hold released: ' + why; audit(store, actor || 'system', 'HOLD_RELEASED', o.id, why); out.push(o.id); }
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------ SETTINGS
+  function updateSettings(store, patch, actor) {
+    if (actor !== 'owner') return fail(store, actor, 'SETTINGS', null, 'FORBIDDEN', 'Only the owner can change settings.');
+    const changed = [];
+    Object.keys(patch).forEach(k => {
+      if (!(k in DEFAULT_SETTINGS)) return;
+      const b = JSON.stringify(store.settings[k]), a = JSON.stringify(patch[k]);
+      if (b !== a) { store.settings[k] = patch[k]; changed.push(k + ': ' + (/Pin$/.test(k) ? '****' : b + ' → ' + a)); }
+    });
+    if (changed.length) audit(store, actor, 'SETTINGS_CHANGED', null, changed.join('; '));
+    return { ok: true, changed: changed };
+  }
+  function updatePrice(store, id, size, price, actor) {
+    if (actor !== 'owner') return fail(store, actor, 'MENU', null, 'FORBIDDEN', 'Only the owner can change prices.');
+    const z = sizeOf(menuItem(store, id), size), v = Number(price);
+    if (!z || !isFinite(v) || v < 0) return { ok: false, errors: [{ code: 'BAD', msg: 'Bad price' }] };
+    if (z.price === v) return { ok: true, changed: [] };
+    const c = menuItem(store, id).name + ' ' + z.label + ': ' + z.price + ' → ' + v; z.price = v;
+    audit(store, actor, 'PRICE_CHANGED', null, c); return { ok: true, changed: [c] };
+  }
+  function login(store, pin) { return pin && pin === store.settings.ownerPin ? 'owner' : pin && pin === store.settings.helperPin ? 'helper' : null; }
+
+  // ------------------------------------------------------------------ VIEWS
+  function prepList(store, date) {
+    const rows = {};
+    store.orders.forEach(o => {
+      if (o.date !== date) return;
+      const st = statusOf(o); if (HOLDS.indexOf(st) < 0) return;
+      const firm = ['CONFIRMED', 'COMPLETED', 'BOOKED', 'PAID_IN_FULL', 'SERVED'].indexOf(st) >= 0;
+      o.lines.forEach(l => {
+        const k = l.id + ':' + l.size;
+        rows[k] = rows[k] || { name: l.name, label: l.label, firm: 0, pending: 0, servings: 0 };
+        rows[k][firm ? 'firm' : 'pending'] += l.qty; if (firm) rows[k].servings += l.servings;
+      });
+    });
+    return Object.keys(rows).sort().map(k => rows[k]);
+  }
+  function calendar(store, days) {
+    const out = [], t = now(store);
+    for (let i = 0; i < (days || 28); i++) {
+      const d = isoDate(addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), i)), u = usage(store, d);
+      const os = store.orders.filter(o => o.date === d && HOLDS.indexOf(statusOf(o)) >= 0);
+      if (os.length) out.push({ date: d, servings: u.servings, events: u.events, orders: os.map(o => o.id + ' ' + statusOf(o)) });
+    }
+    return out;
+  }
+  function metrics(store) {
+    const by = {}; store.orders.forEach(o => { const s = o.lane + ':' + statusOf(o); by[s] = (by[s] || 0) + 1; });
+    const rej = store.audit.filter(e => e.action === 'REQUEST_REJECTED'), reasons = {};
+    rej.forEach(e => e.detail.split(',').forEach(c => { reasons[c] = (reasons[c] || 0) + 1; }));
+    const live = store.orders.filter(o => !o.cancelled);
+    const t = now(store); const today = isoDate(t);
+    return {
+      family: store.orders.filter(o => o.lane === 'family').length, events: store.orders.filter(o => o.lane === 'event').length, byStatus: by,
+      collected: store.orders.reduce((a, o) => a + cents(o.paidToDate), 0) / 100,
+      outstanding: live.reduce((a, o) => a + (o.quoteApproved || o.lane === 'family' ? cents(o.total) - cents(o.paidToDate) : 0), 0) / 100,
+      overdueBalances: live.filter(o => o.lane === 'event' && o.depositPaid && o.paidToDate < o.total && o.balanceDueBy && o.balanceDueBy < today).length,
+      quotesWaiting: live.filter(o => statusOf(o) === 'NEEDS_QUOTE').length,
+      reviewsWaiting: live.filter(o => statusOf(o) === 'NEEDS_REVIEW').length,
+      refundsDue: store.orders.filter(o => o.refundDue > 0).reduce((a, o) => a + cents(o.refundDue), 0) / 100,
+      rejected: rej.length, rejectReasons: reasons,
+      blocked: store.audit.filter(e => /_BLOCKED$/.test(e.action)).length,
+      auditIntact: verifyAudit(store) === -1
+    };
+  }
+  function lookupOrder(store, id, phone) { const o = getOrder(store, id); return o && o.phone === normPhone(phone) ? o : null; }
+  function toCSV(store) {
+    const h = ['id', 'lane', 'createdAt', 'date', 'name', 'phone', 'guests', 'items', 'servings', 'total', 'paidToDate', 'status', 'refs', 'flags'];
+    const e = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    return [h.join(',')].concat(store.orders.map(o => [o.id, o.lane, o.createdAt, o.date, o.name, o.phone, o.guests || '', o.lines.map(l => l.qty + 'x ' + l.name + ' (' + l.label + ')').join('; '), o.servings, o.total.toFixed(2), o.paidToDate.toFixed(2), statusOf(o), o.payments.map(p => p.reference).join(' '), o.flags.join('+')].map(e).join(','))).join('\n');
+  }
+
+  /** Demo data (fictional customers). */
+  function seedDemo(store) {
+    const t = now(store), d = n => isoDate(addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), n));
+    const a = submitFamilyOrder(store, { name: 'Bisi Adeyemi', phone: '972-555-0101', date: d(3), time: '17:00', lines: [{ id: 'jollof', size: 'full', qty: 1 }, { id: 'pchicken', size: 'half', qty: 1 }] });
+    if (a.ok) recordPayment(store, a.order.id, { amount: a.order.total, method: 'Zelle', reference: 'ZL-30011' }, 'owner');
+    submitFamilyOrder(store, { name: 'Ngozi Eze', phone: '469-555-0177', date: d(4), time: '12:00', allergy: true, notes: 'Grandchild allergic to shellfish, no crayfish in the fried rice', lines: [{ id: 'fried', size: 'half', qty: 1 }, { id: 'moinmoin', size: 'each', qty: 10 }] });
+    submitFamilyOrder(store, { name: 'Tunde Bakare', phone: '214-555-0144', date: d(5), time: '18:00', delivery: true, zip: '75088', address: '10 Sample Lane, Rowlett', lines: [{ id: 'egusi', size: 'half', qty: 1 }, { id: 'amala', size: 'plate', qty: 4 }] });
+    const e = submitEventRequest(store, { name: 'Grace Fellowship (demo)', phone: '972-555-0190', date: d(30), time: '16:00', eventType: 'Church anniversary', guests: 80, dishes: ['jollof', 'fried', 'pchicken', 'moinmoin'], staffCount: 2, staffHours: 4 });
+    if (e.ok) { approveQuote(store, e.order.id, 'owner', { discountPct: 5, note: 'Repeat client, 5% loyalty discount' }); recordPayment(store, e.order.id, { amount: e.order.deposit, method: 'Zelle', reference: 'ZL-30022' }, 'owner'); }
+    submitEventRequest(store, { name: 'Ada & Femi (demo)', phone: '214-555-0155', date: d(45), time: '18:00', eventType: 'Wedding reception', guests: 100, dishes: ['jollof', 'ofada', 'pgoat', 'assorted', 'amala'], delivery: true, zip: '75089', address: 'Demo Banquet Hall, Rowlett', staffCount: 4, staffHours: 5, notes: 'Bride wants a small tasting first' });
+  }
+
+  const api = {
+    DEFAULT_MENU, DEFAULT_SETTINGS, createStore, now, isoDate, parseDate, addDays, daysUntil, normPhone, money,
+    priceLines, suggestEventLines, quoteTotals, usage, submitFamilyOrder, submitEventRequest, clearReview, approveQuote, changeGuests,
+    amountDue, recordPayment, cancelOrder, markCompleted, expireHolds, updateSettings, updatePrice, login,
+    statusOf, prepList, calendar, metrics, lookupOrder, toCSV, seedDemo, audit, verifyAudit, getOrder
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else global.DOAL = api;
+})(typeof window !== 'undefined' ? window : globalThis);
