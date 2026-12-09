@@ -249,6 +249,7 @@
       reviewRequired: flags.length > 0, reviewCleared: false, reviewNote: '',
       paidToDate: 0, payments: [], receipts: [], confirmed: false, completed: false, cancelled: false, cancelReason: '', refundDue: 0
     };
+    if (actor === 'system') o.demo = true;   // demo data never leaves this browser
     store.orders.push(o);
     audit(store, actor, 'FAMILY_ORDER_CREATED', o.id, money(o.total) + ' · ' + o.servings + ' servings' + (flags.length ? ' · review: ' + flags.join('+') : ''));
     return { ok: true, order: o, status: statusOf(o) };
@@ -305,6 +306,7 @@
       paidToDate: 0, depositPaid: false, payments: [], receipts: [], completed: false, cancelled: false, cancelReason: '', refundDue: 0, quoteVersion: 0
     };
     Object.assign(o, pickTotals(quoteTotals(store, o)));
+    if (actor === 'system') o.demo = true;   // demo data never leaves this browser
     store.orders.push(o);
     audit(store, actor, 'EVENT_REQUESTED', o.id, o.guests + ' guests · ' + o.eventType + ' · draft ' + money(o.total) + ' · ' + flags.join('+'));
     return { ok: true, order: o, status: statusOf(o) };

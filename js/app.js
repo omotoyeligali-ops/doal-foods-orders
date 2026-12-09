@@ -12,6 +12,7 @@
   function pushChanged(all) {
     const url = S().backendUrl; if (!url) return;
     store.orders.forEach(o => {
+      if (o.demo) return;          // fictional demo orders are never sent to the shared sheet
       const rev = o.rev || 0;
       if (!all && pushed[o.id] === rev) return;
       const known = o.id in pushed;
