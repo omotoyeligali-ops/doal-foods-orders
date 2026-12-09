@@ -1,6 +1,6 @@
 {
- "catalogVersion": 1,
- "publishedAt": "2026-12-09T06:07:05.854Z",
+ "catalogVersion": 2,
+ "publishedAt": "2026-12-09T07:45:00.000Z",
  "menu": [
   {
    "id": "jollof",
@@ -354,6 +354,7 @@
    "75032"
   ],
   "payHandle": "Zelle or Cash App (details sent with your confirmation)",
-  "orderingOpen": true
+  "orderingOpen": true,
+  "backendUrl": "https://script.google.com/macros/s/AKfycbykk8Cc-9IlmRFkzZcsyfRN7IPmj8eIZB5gkRzOmA9xk6WlRJ_ldfJCajo85xQ9rj1n/exec"
  }
 }
