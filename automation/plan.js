@@ -53,6 +53,15 @@ function plan(orders, sentKeys, opts) {
           (x.notes ? '\nNote: "' + x.notes + '"' : '') + (x.allergy ? '\nALLERGY DECLARED: read before confirming.' : '') + '\n\nOpen the Kitchen to ' + (st === 'NEEDS_QUOTE' ? 'approve the quote.' : 'review it.') });
     }
 
+    // ---- cancellations: the owner hears about every customer cancellation at once; the customer gets a written record
+    if (st === 'CANCELLED' && x.cancelledBy === 'customer') {
+      const ref = Number(x.paidToDate) ? '\nPaid: ' + money(x.paidToDate) + ' · refund due under the policy: ' + money(x.refundDue || 0) + ' · kept: ' + money(Number(x.paidToDate) - Number(x.refundDue || 0)) + (x.refundRule ? '\n' + x.refundRule : '') : '\nNothing was paid.';
+      if (o.ownerEmail) add(owner, { key: 'cancelled:' + x.id, kind: 'owner-alert', to: o.ownerEmail, subject: 'Cancelled by customer: ' + x.id + ' ' + x.name,
+        body: x.name + ' (' + x.phone + ') cancelled ' + x.id + ' for ' + x.date + '.\nReason: ' + (x.cancelReason || 'not given') + ref + '\n\nStop any shopping or cooking for this order. The Kitchen shows the verified refund after it syncs.' });
+      toCustomer(x, { key: 'cancelled:' + x.id, kind: 'cancellation', subject: 'Your ' + o.businessName + ' order ' + x.id + ' is cancelled',
+        body: 'Hi ' + first + ',\n\nWe have cancelled order ' + x.id + ' for ' + x.date + ' as you asked.\nReason: ' + (x.cancelReason || 'not given') + (Number(x.paidToDate) ? '\nRefund due to you: ' + money(x.refundDue || 0) + ' of ' + money(x.paidToDate) + ' paid. ' + (x.refundRule || '') + '\nWe will confirm once it is sent.' : '') + sig });
+    }
+
     // ---- daily only: reminders
     if (o.mode === 'daily' && o.today) {
       if (st === 'AWAITING_DEPOSIT' && x.depositDueBy && days(x.depositDueBy, o.today) >= 0 && days(x.depositDueBy, o.today) <= 1)
