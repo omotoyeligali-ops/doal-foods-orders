@@ -7,8 +7,8 @@ const ctx={SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n
  ContentService:{createTextOutput:t=>({t,setMimeType(){return JSON.parse(t);}}),MimeType:{JSON:1}},
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
  PropertiesService:{getScriptProperties:()=>{const p=ctx._p;return{getProperty:k=>p[k],setProperty:(k,v)=>p[k]=v}}},_p:{},
- Utilities:{formatDate:()=> '2026-12-09'}, MailApp:{sent:[],sendEmail(to,su,b,o){this.sent.push({to,su})}}};
-const f=new Function(...Object.keys(ctx),src+';return {doPost,doGet,KITCHEN_KEY};');const G=f(...Object.values(ctx));
+ Utilities:{formatDate:()=> '2026-12-09'}, MailApp:{sent:[],sendEmail(to,su,b,o){this.sent.push({to,su})}}, UrlFetchApp:{calls:[],fetch(u,o){this.calls.push(JSON.parse(o.payload));}}};
+const f=new Function(...Object.keys(ctx),src.replace("const N8N_WEBHOOK_URL = '';","const N8N_WEBHOOK_URL = 'https://x.app.n8n.cloud/webhook/doal-foods-order-change';")+';return {doPost,doGet,KITCHEN_KEY};');const G=f(...Object.values(ctx));
 const D=require('../../js/rules.js');
 const s=D.createStore();s.settings.clockOverride='2026-12-07T10:00:00';
 const post=(o,key)=>G.doPost({postData:{contents:JSON.stringify({order:o,status:D.statusOf(o),key})}});
@@ -43,4 +43,7 @@ d=deliver(Array.from({length:30},(_,i)=>msg(100+i)),G.KITCHEN_KEY,false);t('serv
 for(let r=0;r<3;r++) deliver(Array.from({length:20},(_,i)=>msg(1000+r*100+i)),G.KITCHEN_KEY,false);
 t('server-side cap: 80 per day',ctx.MailApp.sent.length===80);
 t('kitchen read can include sent keys for the robot',G.doGet({parameter:{key:G.KITCHEN_KEY,sent:'1'}}).sentKeys.length===80);
+t('real-time: every accepted order change pings n8n (with token, no order data)',ctx.UrlFetchApp.calls.length>=4&&ctx.UrlFetchApp.calls.every(c=>c.token&&c.id&&!c.order));
+const before=ctx.UrlFetchApp.calls.length;G.doPost({postData:{contents:JSON.stringify({order:{id:'x'},status:'CONFIRMED'})}});
+t('refused writes do not ping n8n',ctx.UrlFetchApp.calls.length===before);
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);
