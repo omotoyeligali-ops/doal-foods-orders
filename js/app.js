@@ -63,11 +63,24 @@
   const minDate = days => D.isoDate(D.addDays(D.now(store), days));
   const pic = (m, cls) => '<div class="' + (cls || 'pic') + '">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="' + esc(m.name) + '" loading="lazy">' : ART.art(m)) + '</div>';
   const visibleMenu = () => store.menu.filter(m => !m.hidden);
+  const HERO = (window.DOAL_PHOTOS || {}).hero || '';
   function hero() {
-    return '<section class="hero">' + ART.heroPattern() + '<div class="hero-text"><h1>' + esc(S().businessName) + '</h1><p>' + esc(S().tagline) + '</p>' +
-      '<div class="hero-pills"><span>🍲 Family meals · ' + S().familyLeadHours + ' h notice</span><span>🎉 Events &amp; parties · ' + S().eventLeadDays + ' days notice</span><span>🚚 Pickup, delivery or full catering</span></div></div>' +
-      '<div class="hero-plates">' + ['jollof', 'pchicken', 'moinmoin'].map(id => store.menu.find(m => m.id === id)).filter(Boolean).map(m => pic(m, 'hero-plate')).join('') + '</div></section>' +
+    return '<section class="hero2" style="background-image:linear-gradient(100deg,rgba(20,12,4,.86) 0%,rgba(20,12,4,.62) 48%,rgba(20,12,4,.25) 100%),url(\'' + HERO + '\')"><div class="hero2-in">' +
+      '<div class="script">A taste of home</div><h1>Authentic Nigerian food,<br>cooked to order</h1><p>' + esc(S().tagline) + '. Serving ' + esc(S().serviceArea) + '.</p>' +
+      '<div class="hero-cta"><button class="btn cta" data-act="lane" data-lane="family">Order for your family</button><button class="btn ghost" data-act="lane" data-lane="event">Plan an event</button></div>' +
+      '<div class="hero-facts"><span>Family meals · ' + S().familyLeadHours + ' h notice</span><span>Events &amp; parties · ' + S().eventLeadDays + ' days notice</span><span>Pickup · delivery · full catering</span></div></div></section>' +
       (S().announcement ? '<div class="banner announce">' + esc(S().announcement) + '</div>' : '');
+  }
+  function extras() {
+    const m = id => store.menu.find(x => x.id === id) || {};
+    return '<section class="band dark"><div class="band-in"><div class="band-pics">' + ['ofada', 'pgoat', 'egusi'].map(id => '<img src="' + esc(m(id).photo || '') + '" alt="' + esc(m(id).name || '') + '" loading="lazy">').join('') + '</div>' +
+      '<div><div class="script">Weddings · birthdays · church</div><h2>Catering for your event</h2><p>From 20 to ' + S().eventMaxGuests + ' guests. Choose your dishes, tell us how many guests eat each one, and we plan the pans. Pickup, drop-off at your venue, or full catering with serving staff.</p>' +
+      '<button class="btn cta" data-act="lane" data-lane="event">Request an event quote</button></div></div></section>' +
+      '<section class="steps"><div class="script center">How it works</div><h2 class="center">Order in three easy steps</h2><div class="steps-row">' +
+      [['1', 'Choose your food', 'Pick dishes and sizes for your family, or plan an event menu.'], ['2', 'Pay to confirm', 'Family orders are paid in full; events hold the date with a ' + S().depositPct + '% deposit.'], ['3', 'Pickup or delivery', 'We cook fresh for your date. Pick it up, or we bring it to you.']]
+        .map(x => '<div class="step"><span>' + x[0] + '</span><h3>' + x[1] + '</h3><p>' + x[2] + '</p></div>').join('') + '</div></section>' +
+      '<section class="band app"><div class="band-in"><img class="app-mark" src="assets/logo-mark-dark.svg" alt=""><div><div class="script">On your phone</div><h2>Get the DOAL FOODS app</h2><p>Order again in two taps. It installs from your browser: no app store needed, on iPhone and Android.</p>' +
+      '<a class="btn cta" href="install.html">How to install</a></div></div></section>';
   }
   function dialog(html) { document.getElementById('dlgBody').innerHTML = html; document.getElementById('dlg').showModal(); }
   const closeDialog = () => document.getElementById('dlg').close();
@@ -78,7 +91,7 @@
     if (!S().orderingOpen) h += '<div class="banner bad">DOAL FOODS is not taking orders right now. Please check back later.</div>';
     h += '<div class="lanes"><button data-act="lane" data-lane="family" class="lane fam' + (ui.lane === 'family' ? ' on' : '') + '"><span class="ic">🍲</span><b>Family order</b><small>Pans and plates for home · paid in full</small></button>' +
       '<button data-act="lane" data-lane="event" class="lane evt' + (ui.lane === 'event' ? ' on' : '') + '"><span class="ic">🎉</span><b>Event or party</b><small>Weddings, birthdays, church · quote + deposit</small></button></div>';
-    h += ui.lane === 'family' ? familyForm() : eventForm();
+    h += '<div id="start"></div>' + (ui.lane === 'family' ? familyForm() : eventForm()) + extras();
     app.innerHTML = h;
   }
 
@@ -463,7 +476,7 @@
   app.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     const act = b.dataset.act, id = b.dataset.id;
-    if (act === 'lane') { ui.lane = b.dataset.lane; ui.result = null; render(); }
+    if (act === 'lane') { ui.lane = b.dataset.lane; ui.result = null; render(); if (b.closest('.hero2, .band')) { const t = document.getElementById('start'); if (t) t.scrollIntoView({ behavior: 'smooth' }); } }
     if (act === 'inc') { ui.cart[b.dataset.k] = (ui.cart[b.dataset.k] || 0) + 1; render(); }
     if (act === 'dec') { ui.cart[b.dataset.k] = Math.max(0, (ui.cart[b.dataset.k] || 0) - 1); render(); }
     if (act === 'submitFamily') {
@@ -551,16 +564,17 @@
   // ---------------------------------------------------------------- FOOTER, POLICY, INSTALL AS A PHONE APP
   function footer() {
     const s = S(), f = document.getElementById('foot'); if (!f) return;
-    f.innerHTML = '<div class="foot-in"><div><div class="brand">' + esc(s.businessName) + '</div><div>' + esc(s.tagline) + '</div><div class="muted2">Serving ' + esc(s.serviceArea) + '</div></div>' +
+    f.innerHTML = '<div class="foot-in"><div><img class="foot-logo" src="assets/logo-dark.svg" alt="DOAL FOODS"><div>' + esc(s.tagline) + '</div><div class="muted2">Serving ' + esc(s.serviceArea) + '</div></div>' +
       '<div><b>Order ahead</b><div>Family meals: ' + s.familyLeadHours + ' hours</div><div>Events &amp; parties: ' + s.eventLeadDays + ' days</div><div>Pay by ' + esc(s.payHandle.split('(')[0].trim()) + '</div></div>' +
       '<div><b>Get in touch</b>' + (s.contactPhone ? '<div><a href="tel:' + esc(D.normPhone(s.contactPhone)) + '">' + esc(s.contactPhone) + '</a></div>' : '') + (s.contactEmail ? '<div><a href="mailto:' + esc(s.contactEmail) + '">' + esc(s.contactEmail) + '</a></div>' : '') +
-      '<div><a href="#" data-foot="policy">Cancellation &amp; refund policy</a></div><div><a href="#" data-foot="app">Get the app on your phone</a></div></div></div>' +
+      '<div><a href="#" data-foot="policy">Cancellation &amp; refund policy</a></div><div><a href="install.html">Get the app on your phone</a></div><div><a href="#" data-foot="credits">Photo credits</a></div></div></div>' +
       '<div class="foot-bottom">© ' + new Date().getFullYear() + ' ' + esc(s.businessName) + ' · Home-style Nigerian cooking, made to order · <a href="tests.html">System check</a></div>';
   }
   let installEvt = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
   function appDialog() {
     if (installEvt) { installEvt.prompt(); installEvt = null; return; }
+    if (!document.getElementById('dlg').open) { location.href = 'install.html'; return; }
     dialog('<h3>Put ' + esc(S().businessName) + ' on your phone</h3><p>It works like an app: its own icon, full screen, no app store needed.</p>' +
       '<p><b>iPhone (Safari):</b> tap the Share button <span class="kbd">⬆︎</span>, then <b>Add to Home Screen</b>, then <b>Add</b>.</p>' +
       '<p><b>Android (Chrome):</b> tap the menu <span class="kbd">⋮</span>, then <b>Install app</b> (or <b>Add to Home screen</b>).</p><p class="muted">Already installed? Open it from your home screen.</p>');
@@ -569,6 +583,7 @@
     const a = e.target.closest('[data-foot]'); if (!a) return; e.preventDefault();
     if (a.dataset.foot === 'policy') dialog('<h3>Cancellation &amp; refund policy</h3><ul class="pol">' + D.policyLines(store).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><p class="muted">Family orders are paid in full before we cook. Events are confirmed with a ' + S().depositPct + '% deposit and paid in full ' + S().balanceDueDaysBefore + ' days before the event.</p>');
     if (a.dataset.foot === 'app') appDialog();
+    if (a.dataset.foot === 'credits') { const P = window.DOAL_PHOTOS || { credits: [] }; dialog('<h3>Photo credits</h3><p class="muted">Sample photos from Wikimedia Commons under open licenses, used until DOAL FOODS adds its own. Not photos of DOAL FOODS dishes.</p><ul class="pol">' + P.credits.map(c => '<li><a href="' + esc(c.page) + '" target="_blank" rel="noopener">' + esc(c.title) + '</a> by ' + esc(c.by) + ' · ' + esc(c.license) + '</li>').join('') + '</ul>'); }
   });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   const _render = render;
