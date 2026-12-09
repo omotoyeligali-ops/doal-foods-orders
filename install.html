@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d34">
+<title>Get the DOAL FOODS app</title>
+<meta name="description" content="Put DOAL FOODS on your phone in under a minute. iPhone and Android, no app store needed.">
+<meta property="og:title" content="Get the DOAL FOODS app">
+<meta property="og:description" content="Order Nigerian family meals and event catering from your phone. Install in under a minute.">
+<meta property="og:image" content="https://omotoyeligali-ops.github.io/doal-foods-orders/assets/share-card.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="assets/logo-mark.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DOAL FOODS">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Poppins,system-ui,sans-serif;background:#fffaf3;color:#2b2118}
+.top{background:linear-gradient(100deg,rgba(20,12,4,.88),rgba(20,12,4,.55)),url('https://upload.wikimedia.org/wikipedia/commons/thumb/d/d4/Party_Nigerian_jollof_rice.jpg/960px-Party_Nigerian_jollof_rice.jpg') center/cover;color:#fff;text-align:center;padding:34px 20px 40px;position:relative}
+.top:after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:linear-gradient(90deg,#f59f00 0 16%,#e03131 16% 33%,#0b5d34 33% 50%,#f59f00 50% 66%,#862e9c 66% 83%,#e8590c 83%)}
+.logo{width:150px;background:#fffaf1;border-radius:26px;padding:14px 16px 10px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.script{font-family:"Dancing Script",cursive;color:#f59f00;font-size:1.6rem}
+h1{font-family:"Playfair Display",Georgia,serif;font-size:clamp(1.8rem,6vw,2.6rem);margin:6px 0 8px}
+.top p{margin:0 auto;max-width:460px;opacity:.92}
+main{max-width:620px;margin:0 auto;padding:22px 16px 50px}
+.card{background:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 24px rgba(80,40,0,.08);margin-bottom:16px}
+.tabs{display:flex;gap:8px;margin:0 0 16px}
+.tabs button{flex:1;border:2px solid #f0e2cc;background:#fff;border-radius:999px;padding:10px;font:600 .95rem Poppins,sans-serif;cursor:pointer;color:#2b2118}
+.tabs button.on{border-color:#e8590c;background:#fff3e8;color:#e8590c}
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+ol.steps li{counter-increment:s;display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px dashed #f0e2cc}
+ol.steps li:last-child{border-bottom:0}
+ol.steps li:before{content:counter(s);flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#e8590c,#f59f00);color:#fff;font-weight:700}
+ol.steps b{display:block;font-size:1.02rem}
+ol.steps small{color:#6b5d4f}
+.ic{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:30px;height:30px;border-radius:8px;background:#eef4ff;color:#1c7ed6;margin:0 3px}
+.ic svg{width:18px;height:18px}
+.big{display:block;width:100%;text-align:center;border:0;border-radius:999px;padding:15px;font:600 1.05rem Poppins,sans-serif;color:#fff;background:linear-gradient(135deg,#e8590c,#f59f00);box-shadow:0 6px 16px rgba(232,89,12,.35);cursor:pointer;text-decoration:none;margin-top:6px}
+.alt{background:#0b5d34;box-shadow:0 6px 16px rgba(11,93,52,.3)}
+.warn{background:#fff4e6;border-left:5px solid #f59f00;border-radius:12px;padding:12px 14px;margin-bottom:16px;font-size:.92rem}
+.done{background:#e3f6ea;border-left:5px solid #0b5d34;border-radius:12px;padding:12px 14px;margin-bottom:16px}
+.qr{display:flex;gap:18px;align-items:center}
+#qr{background:#fff;padding:10px;border-radius:12px;border:1px solid #f0e2cc;flex:none}
+.share{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.share a,.share button{text-align:center;border:2px solid #f0e2cc;background:#fff;border-radius:12px;padding:10px;font:600 .9rem Poppins,sans-serif;color:#2b2118;text-decoration:none;cursor:pointer}
+h2{font-family:"Playfair Display",Georgia,serif;margin:0 0 10px;font-size:1.35rem}
+.muted{color:#6b5d4f;font-size:.88rem}
+.hidden{display:none}
+footer{text-align:center;color:#6b5d4f;font-size:.82rem;padding:10px 0 30px}
+footer a{color:#e8590c}
+@media print{.top{background:#fff;color:#2b2118}.tabs,.share,.big,#ios .warn{display:none}.card{box-shadow:none;border:1px solid #ddd}}
+</style>
+</head>
+<body>
+<section class="top">
+  <img class="logo" src="assets/logo.svg" alt="DOAL FOODS">
+  <div class="script">On your phone in under a minute</div>
+  <h1>Get the DOAL FOODS app</h1>
+  <p>Order family meals and event catering with one tap. Free, no app store, no sign-up.</p>
+</section>
+<main>
+  <div id="inapp" class="warn hidden"><b>Open this page in your phone's browser first.</b><br>You opened it inside another app (like WhatsApp, Instagram or Facebook), which can't install apps. Tap <b>⋯</b> or <b>⋮</b> at the top or bottom, then <b>Open in Safari</b> (iPhone) or <b>Open in Chrome</b> (Android).</div>
+  <div id="installed" class="done hidden"><b>DOAL FOODS is installed.</b> Open it from your home screen any time. <a href="./">Start an order now →</a></div>
+
+  <div class="tabs"><button data-os="ios">iPhone</button><button data-os="android">Android</button><button data-os="desktop">Computer</button></div>
+
+  <div id="ios" class="card os">
+    <h2>iPhone or iPad</h2>
+    <ol class="steps">
+      <li><div><b>Open this page in Safari</b><small>The blue compass app. (Chrome on iPhone also works on recent iOS.)</small></div></li>
+      <li><div><b>Tap the Share button <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/></svg></span></b><small>At the bottom of the screen on iPhone, at the top on iPad.</small></div></li>
+      <li><div><b>Scroll down and tap “Add to Home Screen” <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span></b><small>If you don't see it, tap “Edit Actions” and add it.</small></div></li>
+      <li><div><b>Tap “Add” in the top-right corner</b><small>The DOAL FOODS icon appears on your home screen. Tap it to order.</small></div></li>
+    </ol>
+  </div>
+
+  <div id="android" class="card os">
+    <h2>Android</h2>
+    <button id="installBtn" class="big hidden">Install DOAL FOODS</button>
+    <p id="oneTap" class="muted hidden" style="text-align:center">One tap: confirm “Install” on the pop-up.</p>
+    <ol class="steps" id="androidSteps">
+      <li><div><b>Open this page in Chrome</b><small>Samsung Internet and Edge work the same way.</small></div></li>
+      <li><div><b>Tap the menu <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></b><small>The three dots in the top-right corner.</small></div></li>
+      <li><div><b>Tap “Install app” or “Add to Home screen”</b><small>Then tap “Install”.</small></div></li>
+      <li><div><b>Open DOAL FOODS from your home screen</b><small>It opens full screen, just like an app.</small></div></li>
+    </ol>
+  </div>
+
+  <div id="desktop" class="card os">
+    <h2>On a computer? Scan with your phone</h2>
+    <div class="qr"><div id="qr"></div><div class="muted">Point your phone camera at the code, tap the link, then follow the iPhone or Android steps.<br><br>Or order right here: <a href="./">open DOAL FOODS</a>.</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Share with family and friends</h2>
+    <p class="muted" style="margin-top:0">Send this page to anyone who wants to order from DOAL FOODS.</p>
+    <button id="shareBtn" class="big alt">Share this page</button>
+    <div class="share">
+      <a id="wa" target="_blank" rel="noopener">WhatsApp</a>
+      <a id="sms">Text message</a>
+      <a id="mail">Email</a>
+      <button id="copy">Copy link</button>
+    </div>
+  </div>
+  <a class="big" href="./">Skip for now: order on the website</a>
+</main>
+<footer>© DOAL FOODS · Home-style Nigerian cooking, made to order · <a href="./">doal foods ordering</a></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function () {
+  var base = location.href.replace(/[?#].*$/, '').replace(/install\.html$/, '');
+  var link = base + 'install.html';
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone) { location.replace(base); return; }
+  var ua = navigator.userAgent || '';
+  var os = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(ua) ? 'android' : 'desktop';
+  if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok|; wv\)/.test(ua)) document.getElementById('inapp').classList.remove('hidden');
+  function show(o) {
+    document.querySelectorAll('.os').forEach(function (c) { c.classList.toggle('hidden', c.id !== o); });
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.os === o); });
+  }
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () { show(b.dataset.os); }; });
+  show(os);
+  var evt = null, btn = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); evt = e; btn.classList.remove('hidden'); document.getElementById('oneTap').classList.remove('hidden'); });
+  btn.onclick = function () { if (!evt) return; evt.prompt(); evt.userChoice.then(function (c) { if (c.outcome === 'accepted') document.getElementById('installed').classList.remove('hidden'); evt = null; btn.classList.add('hidden'); }); };
+  window.addEventListener('appinstalled', function () { document.getElementById('installed').classList.remove('hidden'); });
+  if (window.QRCode) new QRCode(document.getElementById('qr'), { text: link, width: 150, height: 150, colorDark: '#0b5d34', colorLight: '#ffffff' });
+  var msg = 'Order delicious Nigerian food from DOAL FOODS (family meals & event catering). Get the app here: ' + link;
+  document.getElementById('wa').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+  document.getElementById('sms').href = 'sms:?&body=' + encodeURIComponent(msg);
+  document.getElementById('mail').href = 'mailto:?subject=' + encodeURIComponent('DOAL FOODS app') + '&body=' + encodeURIComponent(msg);
+  document.getElementById('copy').onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { document.getElementById('copy').textContent = 'Copied!'; }, function () { prompt('Copy this link:', link); }); };
+  document.getElementById('shareBtn').onclick = function () { if (navigator.share) navigator.share({ title: 'DOAL FOODS', text: msg.replace(link, '').trim(), url: link }).catch(function () {}); else document.getElementById('copy').click(); };
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>

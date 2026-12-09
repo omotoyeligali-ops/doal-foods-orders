@@ -21,7 +21,8 @@ DOAL FOODS is a home kitchen in the Rowlett, TX area cooking Nigerian food. Cust
 6. **Settings:** pause all orders (off switch), change capacity or terms, or simulate the clock to test lead times, the guest-count lock and deposit deadlines.
 7. **My order → Cancel this order…:** the customer must pick a reason and sees the refund before confirming (refund tiers below). In the Kitchen, **Start cooking** locks a paid order against refunds.
 8. **Get the app:** on a phone, *Get the app* installs DOAL FOODS on the home screen (Android: Install app; iPhone: Share → Add to Home Screen).
-9. **System check** (footer link): 5 automated test cases (60 checks) against the same rules engine.
+9. **Share the app:** send customers https://omotoyeligali-ops.github.io/doal-foods-orders/install.html (step-by-step for iPhone and Android, QR code for computers, WhatsApp/text/email share buttons).
+10. **System check** (footer link): 5 automated test cases (60 checks) against the same rules engine.
 
 Staff PINs for the demo (not shown on the customer pages): owner `2468`, helper `1357`.
 
@@ -84,6 +85,9 @@ js/tests.js       5 test cases, 60 checks (Part 7)
 js/run-tests.js   command-line runner:  node js/run-tests.js
 tests.html        browser test runner
 manifest.webmanifest, sw.js, icons/   installable phone app (PWA)
+install.html      the link to send customers: how to install the app
+assets/           DF logo (mark, wordmark, dark versions) and share card
+js/credits.js     photo credits
 automation/       shared Google Sheet script, n8n robot workflow, robot logic and their tests
 ```
 
@@ -102,7 +106,10 @@ automation/       shared Google Sheet script, n8n robot workflow, robot logic an
 | SVG (drawn in code) | Original dish illustrations and the patterned header; no stock photos |
 | Canvas API | Shrinking the owner's uploaded dish photos before saving |
 | Web App Manifest + Service Worker (PWA) | Installing the app on Android and iPhone home screens; opens offline |
-| Python + Pillow | Drawing the app icons |
+| Python + Pillow, sharp | Drawing and resizing the app icons |
+| Google Fonts (Playfair Display, Dancing Script, Poppins) | Restaurant-style typography |
+| Wikimedia Commons | Sample dish photos under open licenses (credited in the footer) until DOAL FOODS adds its own |
+| qrcode.js | QR code on the install page |
 | Claude (Anthropic) | AI assistant: drafted the code, tests and parts of the report. See AI disclosure in the report. |
 
 ## Prototype limits (honest list)
