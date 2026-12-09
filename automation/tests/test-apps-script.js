@@ -37,6 +37,7 @@ const deliver=(msgs,key,dry)=>G.doPost({postData:{contents:JSON.stringify({actio
 const msg=i=>({key:'k'+i,kind:'receipt',to:'a@example.com',subject:'S'+i,body:'B'});
 t('deliver needs the kitchen key',!deliver([msg(1)],'nope',false).ok);
 let d=deliver([msg(1),msg(2)],G.KITCHEN_KEY,true);t('dry run files to Outbox, sends nothing',d.filed===2&&ctx.MailApp.sent.length===0&&sheets.Outbox.rows.length===3);
+d=deliver([msg(1),msg(2)],G.KITCHEN_KEY,true);t('dry run files each message only once',d.filed===0&&d.skipped===2&&sheets.Outbox.rows.length===3);
 d=deliver([msg(1),msg(2),{key:'bad',to:'nope',subject:'x',body:'y'}],G.KITCHEN_KEY,false);t('live run sends 2, refuses a bad address',d.sent===2&&d.refused===1&&ctx.MailApp.sent.length===2);
 d=deliver([msg(1),msg(2)],G.KITCHEN_KEY,false);t('same keys are never sent twice',d.sent===0&&d.skipped===2);
 d=deliver(Array.from({length:30},(_,i)=>msg(100+i)),G.KITCHEN_KEY,false);t('server-side cap: 20 per run',d.sent===20&&d.skipped===10);
