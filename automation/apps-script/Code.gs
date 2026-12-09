@@ -50,6 +50,7 @@ function emailQuotaOk_(n) {
 function deliver_(body) {
   const msgs = Array.isArray(body.messages) ? body.messages : [];
   const done = new Set(sentKeys_());
+  if (body.dryRun) { const ob = sheet_('Outbox'), n = ob.getLastRow() - 1; if (n > 0) ob.getRange(2, 2, n, 1).getValues().forEach(r => done.add(String(r[0]))); }  // dry run: file each message once
   const okEmail = e => typeof e === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
   let sent = 0, filed = 0, skipped = 0, refused = 0;
   for (const m of msgs) {
@@ -57,7 +58,7 @@ function deliver_(body) {
     if (!okEmail(m.to) || typeof m.subject !== 'string' || typeof m.body !== 'string' || m.subject.length > 200 || m.body.length > 6000) { refused++; continue; }
     if (sent + filed >= MAX_EMAILS_PER_RUN) { skipped++; continue; }
     if (body.dryRun) {
-      sheet_('Outbox').appendRow([new Date(), m.key, m.kind || '', m.to, m.subject, m.body]); filed++;
+      sheet_('Outbox').appendRow([new Date(), m.key, m.kind || '', m.to, m.subject, m.body]); done.add(m.key); filed++;
     } else {
       if (!emailQuotaOk_(1)) { refused++; continue; }
       MailApp.sendEmail(m.to, m.subject, m.body, { name: SENDER_NAME });
