@@ -1,0 +1,359 @@
+{
+ "catalogVersion": 1,
+ "publishedAt": "2026-12-09T06:07:05.854Z",
+ "menu": [
+  {
+   "id": "jollof",
+   "desc": "Smoky party-style jollof cooked in a rich tomato and pepper base.",
+   "name": "Jollof Rice",
+   "kind": "main",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 70,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 130,
+     "servings": 25
+    }
+   ],
+   "allergens": []
+  },
+  {
+   "id": "fried",
+   "desc": "Nigerian fried rice with mixed vegetables, liver and shrimp.",
+   "name": "Fried Rice",
+   "kind": "main",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 80,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 150,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "shellfish (shrimp)"
+   ]
+  },
+  {
+   "id": "ofada",
+   "desc": "Local ofada rice with the classic green-pepper ayamase sauce.",
+   "name": "White Rice & Ofada Sauce",
+   "kind": "main",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 90,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 170,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "crayfish",
+    "locust bean"
+   ]
+  },
+  {
+   "id": "beans",
+   "desc": "Slow-cooked honey beans in palm-oil pepper sauce.",
+   "name": "Beans & Sauce",
+   "kind": "main",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 60,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 110,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "crayfish"
+   ]
+  },
+  {
+   "id": "porridge",
+   "desc": "Soft yam porridge (asaro) in a peppery palm-oil sauce.",
+   "name": "Porridge & Sauce",
+   "kind": "main",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 60,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 110,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "crayfish"
+   ]
+  },
+  {
+   "id": "eforiro",
+   "desc": "Spinach stew with peppers, locust beans and assorted meat.",
+   "name": "Efo Riro",
+   "kind": "soup",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 90,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 170,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "crayfish",
+    "fish"
+   ]
+  },
+  {
+   "id": "egusi",
+   "desc": "Ground melon-seed soup with leafy greens.",
+   "name": "Egusi",
+   "kind": "soup",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 90,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 170,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "melon seed",
+    "crayfish",
+    "fish"
+   ]
+  },
+  {
+   "id": "pchicken",
+   "desc": "Seasoned chicken, fried and tossed in pepper sauce.",
+   "name": "Peppered Chicken",
+   "kind": "protein",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 80,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 150,
+     "servings": 25
+    }
+   ],
+   "allergens": []
+  },
+  {
+   "id": "pbeef",
+   "desc": "Tender beef chunks in spicy pepper sauce.",
+   "name": "Peppered Beef",
+   "kind": "protein",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 90,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 170,
+     "servings": 25
+    }
+   ],
+   "allergens": []
+  },
+  {
+   "id": "assorted",
+   "desc": "Beef, tripe and cow skin in rich tomato stew.",
+   "name": "Assorted Stew",
+   "kind": "protein",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 100,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 190,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "offal"
+   ]
+  },
+  {
+   "id": "pfish",
+   "desc": "Fried fish finished in a peppery tomato sauce.",
+   "name": "Peppered Fish",
+   "kind": "protein",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 100,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 190,
+     "servings": 25
+    }
+   ],
+   "allergens": [
+    "fish"
+   ]
+  },
+  {
+   "id": "pgoat",
+   "desc": "Goat meat, slow-cooked then peppered.",
+   "name": "Peppered Goat Meat",
+   "kind": "protein",
+   "sizes": [
+    {
+     "size": "half",
+     "label": "Half pan",
+     "price": 110,
+     "servings": 12
+    },
+    {
+     "size": "full",
+     "label": "Full pan",
+     "price": 210,
+     "servings": 25
+    }
+   ],
+   "allergens": []
+  },
+  {
+   "id": "amala",
+   "desc": "Yam-flour amala with gbegiri bean soup and ewedu, served hot on the spot.",
+   "name": "Amala, Gbegiri & Ewedu",
+   "kind": "plate",
+   "sizes": [
+    {
+     "size": "plate",
+     "label": "Plate",
+     "price": 16,
+     "servings": 1
+    }
+   ],
+   "allergens": [
+    "crayfish",
+    "locust bean"
+   ]
+  },
+  {
+   "id": "moinmoin",
+   "desc": "Steamed bean pudding with egg and fish, wrapped in leaves.",
+   "name": "Moin Moin",
+   "kind": "side",
+   "sizes": [
+    {
+     "size": "each",
+     "label": "Wrap",
+     "price": 4,
+     "servings": 1
+    }
+   ],
+   "allergens": [
+    "egg",
+    "fish",
+    "crayfish"
+   ]
+  }
+ ],
+ "settings": {
+  "businessName": "DOAL FOODS",
+  "tagline": "Home-style Nigerian cooking for your family and your events",
+  "announcement": "",
+  "dayServingsCap": 400,
+  "maxEventsPerDay": 1,
+  "familyLeadHours": 48,
+  "familyMinOrder": 50,
+  "largeFamilyServings": 60,
+  "eventLeadDays": 14,
+  "eventMinGuests": 20,
+  "eventMaxGuests": 600,
+  "dishShare": 0.6,
+  "depositPct": 50,
+  "depositDueDays": 3,
+  "balanceDueDaysBefore": 2,
+  "guestLockDays": 7,
+  "refundCutoffDays": 14,
+  "maxDiscountPct": 10,
+  "staffHourly": 30,
+  "deliveryFee": 25,
+  "deliveryZips": [
+   "75088",
+   "75089",
+   "75030",
+   "75040",
+   "75041",
+   "75042",
+   "75043",
+   "75044",
+   "75048",
+   "75098",
+   "75182",
+   "75081",
+   "75080",
+   "75082",
+   "75150",
+   "75149",
+   "75087",
+   "75032"
+  ],
+  "payHandle": "Zelle or Cash App (details sent with your confirmation)",
+  "orderingOpen": true
+ }
+}
