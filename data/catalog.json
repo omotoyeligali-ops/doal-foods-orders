@@ -1,5 +1,5 @@
 {
- "catalogVersion": 2,
+ "catalogVersion": 3,
  "publishedAt": "2026-12-09T07:45:00.000Z",
  "menu": [
   {
@@ -21,7 +21,8 @@
      "servings": 25
     }
    ],
-   "allergens": []
+   "allergens": [],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Spicy_jollof_rice_and_fried_beef.jpg/500px-Spicy_jollof_rice_and_fried_beef.jpg"
   },
   {
    "id": "fried",
@@ -44,7 +45,8 @@
    ],
    "allergens": [
     "shellfish (shrimp)"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/29/Fried_rice_and_chicken_garnished_with_sweet_corn%2C_carrot_and_green_peas.jpg/500px-Fried_rice_and_chicken_garnished_with_sweet_corn%2C_carrot_and_green_peas.jpg"
   },
   {
    "id": "ofada",
@@ -68,7 +70,8 @@
    "allergens": [
     "crayfish",
     "locust bean"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Ofada_Rice_and_stew_on_leaf.jpg/500px-Ofada_Rice_and_stew_on_leaf.jpg"
   },
   {
    "id": "beans",
@@ -91,7 +94,8 @@
    ],
    "allergens": [
     "crayfish"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/68/Ewa_agoyin.jpg/500px-Ewa_agoyin.jpg"
   },
   {
    "id": "porridge",
@@ -114,7 +118,8 @@
    ],
    "allergens": [
     "crayfish"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/72/%C3%80s%C3%A1r%C3%B3_%28Yam_Porridge%29.jpg/500px-%C3%80s%C3%A1r%C3%B3_%28Yam_Porridge%29.jpg"
   },
   {
    "id": "eforiro",
@@ -138,7 +143,8 @@
    "allergens": [
     "crayfish",
     "fish"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/Efo_riro.jpg/500px-Efo_riro.jpg"
   },
   {
    "id": "egusi",
@@ -163,7 +169,8 @@
     "melon seed",
     "crayfish",
     "fish"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/Egusi_soup_with_ponmo_and_beef.jpg/500px-Egusi_soup_with_ponmo_and_beef.jpg"
   },
   {
    "id": "pchicken",
@@ -184,7 +191,8 @@
      "servings": 25
     }
    ],
-   "allergens": []
+   "allergens": [],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/Bowl_full_of_peppered_chickens.jpg/500px-Bowl_full_of_peppered_chickens.jpg"
   },
   {
    "id": "pbeef",
@@ -205,7 +213,8 @@
      "servings": 25
     }
    ],
-   "allergens": []
+   "allergens": [],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Well_fried_beef.jpg/500px-Well_fried_beef.jpg"
   },
   {
    "id": "assorted",
@@ -228,7 +237,8 @@
    ],
    "allergens": [
     "offal"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2c/Local_assorted_meat_stew_in_Nigeria.jpg/500px-Local_assorted_meat_stew_in_Nigeria.jpg"
   },
   {
    "id": "pfish",
@@ -251,7 +261,8 @@
    ],
    "allergens": [
     "fish"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dd/Peppered_Grilled_fish_with_fried_Irish%2C_ketchup_and_lemon.jpg/500px-Peppered_Grilled_fish_with_fried_Irish%2C_ketchup_and_lemon.jpg"
   },
   {
    "id": "pgoat",
@@ -272,7 +283,8 @@
      "servings": 25
     }
    ],
-   "allergens": []
+   "allergens": [],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/Peppered_goat_meat.jpg/500px-Peppered_goat_meat.jpg"
   },
   {
    "id": "amala",
@@ -290,7 +302,8 @@
    "allergens": [
     "crayfish",
     "locust bean"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Amala_and_Gbegiri_with_Ewedu_soup.jpg/500px-Amala_and_Gbegiri_with_Ewedu_soup.jpg"
   },
   {
    "id": "moinmoin",
@@ -309,7 +322,8 @@
     "egg",
     "fish",
     "crayfish"
-   ]
+   ],
+   "photo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/Moin_Moin.jpg/500px-Moin_Moin.jpg"
   }
  ],
  "settings": {
