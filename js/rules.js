@@ -16,24 +16,27 @@
     { size: 'full', label: 'Full pan', price: full, servings: 25 }
   ];
   const DEFAULT_MENU = [
-    { id: 'jollof',   name: 'Jollof Rice',              kind: 'main',    sizes: pan(70, 130),  allergens: [] },
-    { id: 'fried',    name: 'Fried Rice',               kind: 'main',    sizes: pan(80, 150),  allergens: ['shellfish (shrimp)'] },
-    { id: 'ofada',    name: 'White Rice & Ofada Sauce', kind: 'main',    sizes: pan(90, 170),  allergens: ['crayfish', 'locust bean'] },
-    { id: 'beans',    name: 'Beans & Sauce',            kind: 'main',    sizes: pan(60, 110),  allergens: ['crayfish'] },
-    { id: 'porridge', name: 'Porridge & Sauce',         kind: 'main',    sizes: pan(60, 110),  allergens: ['crayfish'] },
-    { id: 'eforiro',  name: 'Efo Riro',                 kind: 'soup',    sizes: pan(90, 170),  allergens: ['crayfish', 'fish'] },
-    { id: 'egusi',    name: 'Egusi',                    kind: 'soup',    sizes: pan(90, 170),  allergens: ['melon seed', 'crayfish', 'fish'] },
-    { id: 'pchicken', name: 'Peppered Chicken',         kind: 'protein', sizes: pan(80, 150),  allergens: [] },
-    { id: 'pbeef',    name: 'Peppered Beef',            kind: 'protein', sizes: pan(90, 170),  allergens: [] },
-    { id: 'assorted', name: 'Assorted Stew',            kind: 'protein', sizes: pan(100, 190), allergens: ['offal'] },
-    { id: 'pfish',    name: 'Peppered Fish',            kind: 'protein', sizes: pan(100, 190), allergens: ['fish'] },
-    { id: 'pgoat',    name: 'Peppered Goat Meat',       kind: 'protein', sizes: pan(110, 210), allergens: [] },
-    { id: 'amala',    name: 'Amala, Gbegiri & Ewedu',   kind: 'plate',   sizes: [{ size: 'plate', label: 'Plate', price: 16, servings: 1 }], allergens: ['crayfish', 'locust bean'] },
-    { id: 'moinmoin', name: 'Moin Moin',                kind: 'side',    sizes: [{ size: 'each', label: 'Wrap', price: 4, servings: 1 }], allergens: ['egg', 'fish', 'crayfish'] }
+    { id: 'jollof', desc: 'Smoky party-style jollof cooked in a rich tomato and pepper base.',   name: 'Jollof Rice',              kind: 'main',    sizes: pan(70, 130),  allergens: [] },
+    { id: 'fried', desc: 'Nigerian fried rice with mixed vegetables, liver and shrimp.',    name: 'Fried Rice',               kind: 'main',    sizes: pan(80, 150),  allergens: ['shellfish (shrimp)'] },
+    { id: 'ofada', desc: 'Local ofada rice with the classic green-pepper ayamase sauce.',    name: 'White Rice & Ofada Sauce', kind: 'main',    sizes: pan(90, 170),  allergens: ['crayfish', 'locust bean'] },
+    { id: 'beans', desc: 'Slow-cooked honey beans in palm-oil pepper sauce.',    name: 'Beans & Sauce',            kind: 'main',    sizes: pan(60, 110),  allergens: ['crayfish'] },
+    { id: 'porridge', desc: 'Soft yam porridge (asaro) in a peppery palm-oil sauce.', name: 'Porridge & Sauce',         kind: 'main',    sizes: pan(60, 110),  allergens: ['crayfish'] },
+    { id: 'eforiro', desc: 'Spinach stew with peppers, locust beans and assorted meat.',  name: 'Efo Riro',                 kind: 'soup',    sizes: pan(90, 170),  allergens: ['crayfish', 'fish'] },
+    { id: 'egusi', desc: 'Ground melon-seed soup with leafy greens.',    name: 'Egusi',                    kind: 'soup',    sizes: pan(90, 170),  allergens: ['melon seed', 'crayfish', 'fish'] },
+    { id: 'pchicken', desc: 'Seasoned chicken, fried and tossed in pepper sauce.', name: 'Peppered Chicken',         kind: 'protein', sizes: pan(80, 150),  allergens: [] },
+    { id: 'pbeef', desc: 'Tender beef chunks in spicy pepper sauce.',    name: 'Peppered Beef',            kind: 'protein', sizes: pan(90, 170),  allergens: [] },
+    { id: 'assorted', desc: 'Beef, tripe and cow skin in rich tomato stew.', name: 'Assorted Stew',            kind: 'protein', sizes: pan(100, 190), allergens: ['offal'] },
+    { id: 'pfish', desc: 'Fried fish finished in a peppery tomato sauce.',    name: 'Peppered Fish',            kind: 'protein', sizes: pan(100, 190), allergens: ['fish'] },
+    { id: 'pgoat', desc: 'Goat meat, slow-cooked then peppered.',    name: 'Peppered Goat Meat',       kind: 'protein', sizes: pan(110, 210), allergens: [] },
+    { id: 'amala', desc: 'Yam-flour amala with gbegiri bean soup and ewedu, served hot on the spot.',    name: 'Amala, Gbegiri & Ewedu',   kind: 'plate',   sizes: [{ size: 'plate', label: 'Plate', price: 16, servings: 1 }], allergens: ['crayfish', 'locust bean'] },
+    { id: 'moinmoin', desc: 'Steamed bean pudding with egg and fish, wrapped in leaves.', name: 'Moin Moin',                kind: 'side',    sizes: [{ size: 'each', label: 'Wrap', price: 4, servings: 1 }], allergens: ['egg', 'fish', 'crayfish'] }
   ];
 
   const DEFAULT_SETTINGS = {
     orderingOpen: true,          // KILL SWITCH
+    businessName: 'DOAL FOODS',
+    tagline: 'Home-style Nigerian cooking for your family and your events',
+    announcement: '',            // banner text customers see at the top of the order page
     dayServingsCap: 400,         // THE setting that matters most: servings the kitchen can produce per day
     maxEventsPerDay: 1,          // events that can be served on one date
     familyLeadHours: 48,         // family orders need at least this much notice
@@ -60,8 +63,9 @@
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function createStore(seed) {
-    const s = { version: 2, menu: clone(DEFAULT_MENU), settings: clone(DEFAULT_SETTINGS), orders: [], audit: [], seq: 100 };
+    const s = { version: 2, catalogVersion: 0, menu: clone(DEFAULT_MENU), settings: clone(DEFAULT_SETTINGS), orders: [], audit: [], seq: 100 };
     if (seed) Object.assign(s, clone(seed));
+    Object.keys(DEFAULT_SETTINGS).forEach(k => { if (!(k in s.settings)) s.settings[k] = clone(DEFAULT_SETTINGS[k]); });
     return s;
   }
 
@@ -206,7 +210,7 @@
     const when = at(input.date, input.time || '12:00');
     if (when && (when - now(store)) / 36e5 < S.familyLeadHours) errors.push({ code: 'TOO_SOON', msg: 'Family orders need at least ' + S.familyLeadHours + ' hours notice.' });
     const lines = (input.lines || []).filter(l => Number(l.qty) > 0);
-    lines.forEach(l => { const m = menuItem(store, l.id); if (!m || !sizeOf(m, l.size) || !Number.isInteger(Number(l.qty)) || Number(l.qty) > 100) errors.push({ code: 'ITEM', msg: 'Check the quantity for ' + (m ? m.name : l.id) + '.' }); });
+    lines.forEach(l => { const m = menuItem(store, l.id); if (m && m.hidden) errors.push({ code: 'UNAVAILABLE', msg: m.name + ' is not available right now.' }); else if (!m || !sizeOf(m, l.size) || !Number.isInteger(Number(l.qty)) || Number(l.qty) > 100) errors.push({ code: 'ITEM', msg: 'Check the quantity for ' + (m ? m.name : l.id) + '.' }); });
     const p = priceLines(store, lines);
     if (!p.lines.length) errors.push({ code: 'EMPTY', msg: 'Please add at least one dish.' });
     else if (p.subtotal < S.familyMinOrder) errors.push({ code: 'MIN_ORDER', msg: 'Minimum family order is ' + money(S.familyMinOrder) + ' of food (yours is ' + money(p.subtotal) + ').' });
@@ -259,7 +263,8 @@
     const guests = Number(input.guests);
     if (parseDate(input.date) && daysUntil(store, input.date) < S.eventLeadDays) errors.push({ code: 'TOO_SOON', msg: 'Events need at least ' + S.eventLeadDays + ' days notice. For sooner dates, call DOAL FOODS.' });
     if (!Number.isInteger(guests) || guests < S.eventMinGuests || guests > S.eventMaxGuests) errors.push({ code: 'GUESTS', msg: 'Guest count must be a whole number from ' + S.eventMinGuests + ' to ' + S.eventMaxGuests + '.' });
-    const dishes = (input.dishes || []).filter(id => menuItem(store, id));
+    (input.dishes || []).forEach(id => { const m = menuItem(store, id); if (m && m.hidden) errors.push({ code: 'UNAVAILABLE', msg: m.name + ' is not available right now.' }); });
+    const dishes = (input.dishes || []).filter(id => menuItem(store, id) && !menuItem(store, id).hidden);
     if (!dishes.length) errors.push({ code: 'EMPTY', msg: 'Please choose at least one dish.' });
     if (String(input.eventType || '').trim().length < 3) errors.push({ code: 'EVENT_TYPE', msg: 'Please say what the occasion is.' });
     let lines = [], servings = 0;
@@ -445,6 +450,81 @@
     const c = menuItem(store, id).name + ' ' + z.label + ': ' + z.price + ' → ' + v; z.price = v;
     audit(store, actor, 'PRICE_CHANGED', null, c); return { ok: true, changed: [c] };
   }
+  // ------------------------------------------------------------------ STOREFRONT (back office: what customers see)
+  const PHOTO_MAX = 400000; // characters of data URL (~300 KB image)
+  function validPhoto(p) { return p === '' || (typeof p === 'string' && p.length <= PHOTO_MAX && (/^data:image\/(jpeg|png|webp);base64,/.test(p) || /^https:\/\//.test(p))); }
+
+  /** Owner edits one dish: name, description, photo, show/hide, prices. Every change is audited. */
+  function updateDish(store, id, patch, actor) {
+    if (actor !== 'owner') return fail(store, actor, 'STOREFRONT', null, 'FORBIDDEN', 'Only the owner can change the storefront.');
+    const m = menuItem(store, id);
+    if (!m) return fail(store, actor, 'STOREFRONT', null, 'NOT_FOUND', 'No such dish.');
+    const ch = [];
+    if (patch.name !== undefined) { const n = String(patch.name).trim(); if (n.length < 2 || n.length > 40) return fail(store, actor, 'STOREFRONT', null, 'NAME', 'Dish name must be 2–40 characters.'); if (n !== m.name) { ch.push('name: ' + m.name + ' → ' + n); m.name = n; } }
+    if (patch.desc !== undefined) { const d = String(patch.desc).trim(); if (d.length > 160) return fail(store, actor, 'STOREFRONT', null, 'DESC', 'Description must be 160 characters or fewer.'); if (d !== (m.desc || '')) { ch.push(m.name + ' description updated'); m.desc = d; } }
+    if (patch.photo !== undefined) { if (!validPhoto(patch.photo)) return fail(store, actor, 'STOREFRONT', null, 'PHOTO', 'Photo must be a JPEG/PNG/WebP under about 300 KB, or an https link.'); if (patch.photo !== (m.photo || '')) { ch.push(m.name + (patch.photo ? ' photo set' : ' photo removed')); m.photo = patch.photo; } }
+    if (patch.hidden !== undefined) { const h = !!patch.hidden; if (h !== !!m.hidden) { ch.push(m.name + (h ? ' hidden from customers' : ' shown to customers')); m.hidden = h; } }
+    if (patch.allergens !== undefined) { const a = String(patch.allergens).split(',').map(x => x.trim()).filter(Boolean).slice(0, 8); if (a.join(',') !== m.allergens.join(',')) { ch.push(m.name + ' allergens: ' + (a.join(', ') || 'none')); m.allergens = a; } }
+    if (patch.prices) Object.keys(patch.prices).forEach(size => { const z = sizeOf(m, size), v = Number(patch.prices[size]); if (z && isFinite(v) && v >= 0 && v !== z.price) { ch.push(m.name + ' ' + z.label + ': ' + z.price + ' → ' + v); z.price = v; } });
+    if (ch.length) audit(store, actor, 'STOREFRONT_CHANGED', null, ch.join('; '));
+    return { ok: true, changed: ch };
+  }
+
+  /** Owner adds a new dish (pan dish or per-plate). */
+  function addDish(store, d, actor) {
+    if (actor !== 'owner') return fail(store, actor, 'STOREFRONT', null, 'FORBIDDEN', 'Only the owner can change the storefront.');
+    const name = String(d.name || '').trim();
+    if (name.length < 2 || name.length > 40) return fail(store, actor, 'STOREFRONT', null, 'NAME', 'Dish name must be 2–40 characters.');
+    let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || 'dish';
+    while (menuItem(store, id)) id += 'x';
+    const plate = d.type === 'plate';
+    const p1 = Number(plate ? d.platePrice : d.halfPrice), p2 = Number(d.fullPrice);
+    if (!isFinite(p1) || p1 <= 0 || (!plate && (!isFinite(p2) || p2 <= 0))) return fail(store, actor, 'STOREFRONT', null, 'PRICE', 'Enter a price for every size.');
+    const m = { id: id, name: name, desc: String(d.desc || '').trim().slice(0, 160), kind: plate ? 'plate' : 'main', art: d.art || 'generic',
+      sizes: plate ? [{ size: 'plate', label: 'Plate', price: p1, servings: 1 }] : pan(p1, p2),
+      allergens: String(d.allergens || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 8), hidden: false, photo: '' };
+    store.menu.push(m);
+    audit(store, actor, 'STOREFRONT_CHANGED', null, 'added dish ' + name);
+    return { ok: true, dish: m };
+  }
+
+  const PUBLIC_RULES = ['businessName', 'tagline', 'announcement', 'dayServingsCap', 'maxEventsPerDay', 'familyLeadHours', 'familyMinOrder', 'largeFamilyServings',
+    'eventLeadDays', 'eventMinGuests', 'eventMaxGuests', 'dishShare', 'depositPct', 'depositDueDays', 'balanceDueDaysBefore', 'guestLockDays', 'refundCutoffDays',
+    'maxDiscountPct', 'staffHourly', 'deliveryFee', 'deliveryZips', 'payHandle', 'orderingOpen'];
+
+  /** Publishing: everything customers see, as one file. PINs and test clock are never included. */
+  function exportCatalog(store, actor) {
+    if (actor !== 'owner') return fail(store, actor, 'PUBLISH', null, 'FORBIDDEN', 'Only the owner can publish.');
+    store.catalogVersion = (store.catalogVersion || 0) + 1;
+    const rules = {}; PUBLIC_RULES.forEach(k => { rules[k] = store.settings[k]; });
+    const cat = { catalogVersion: store.catalogVersion, publishedAt: now(store).toISOString(), menu: clone(store.menu), settings: rules };
+    audit(store, actor, 'CATALOG_EXPORTED', null, 'version ' + cat.catalogVersion + ' · ' + store.menu.length + ' dishes');
+    return { ok: true, catalog: cat };
+  }
+
+  /** Loading a published catalog: validated field by field; anything malformed is refused whole. */
+  function importCatalog(store, cat, actor, force) {
+    const bad = msg => fail(store, actor, 'CATALOG', null, 'BAD_CATALOG', msg);
+    if (!cat || !Array.isArray(cat.menu) || !cat.settings || !Number.isInteger(cat.catalogVersion)) return bad('Not a DOAL FOODS catalog file.');
+    if (!force && cat.catalogVersion <= (store.catalogVersion || 0)) return { ok: true, skipped: true };
+    for (const m of cat.menu) {
+      if (!m || typeof m.id !== 'string' || typeof m.name !== 'string' || !Array.isArray(m.sizes) || !m.sizes.length) return bad('A dish is missing its name or sizes.');
+      for (const z of m.sizes) if (!isFinite(Number(z.price)) || Number(z.price) < 0 || !isFinite(Number(z.servings)) || Number(z.servings) <= 0) return bad('Bad price or servings for ' + m.name + '.');
+      if (m.photo && !validPhoto(m.photo)) return bad('Bad photo for ' + m.name + '.');
+    }
+    const st = {};
+    for (const k of PUBLIC_RULES) if (k in cat.settings) {
+      const v = cat.settings[k], d = DEFAULT_SETTINGS[k];
+      if (typeof d === 'number' && (!isFinite(Number(v)) || Number(v) < 0)) return bad('Bad value for ' + k + '.');
+      st[k] = typeof d === 'number' ? Number(v) : v;
+    }
+    store.menu = clone(cat.menu).map(m => Object.assign({ desc: '', allergens: [], hidden: false, photo: '' }, m));
+    Object.assign(store.settings, st);
+    store.catalogVersion = cat.catalogVersion;
+    audit(store, actor, 'CATALOG_LOADED', null, 'version ' + cat.catalogVersion + ' · ' + store.menu.length + ' dishes');
+    return { ok: true };
+  }
+
   function login(store, pin) { return pin && pin === store.settings.ownerPin ? 'owner' : pin && pin === store.settings.helperPin ? 'helper' : null; }
 
   // ------------------------------------------------------------------ VIEWS
@@ -513,6 +593,7 @@
     DEFAULT_MENU, DEFAULT_SETTINGS, createStore, now, isoDate, parseDate, addDays, daysUntil, normPhone, money,
     priceLines, suggestEventLines, quoteTotals, usage, submitFamilyOrder, submitEventRequest, clearReview, approveQuote, changeGuests,
     amountDue, recordPayment, cancelOrder, markCompleted, expireHolds, updateSettings, updatePrice, login,
+    updateDish, addDish, exportCatalog, importCatalog,
     statusOf, prepList, calendar, metrics, lookupOrder, toCSV, seedDemo, audit, verifyAudit, getOrder
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else global.DOAL = api;

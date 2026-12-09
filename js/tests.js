@@ -103,7 +103,7 @@
       }
     },
     {
-      id: 'TC-05', title: 'Human in the loop & change control: allergies, guest-count changes, lock date, duplicates, off switch, audit',
+      id: 'TC-05', title: 'Human in the loop & change control: allergies, guest-count changes, lock date, duplicates, storefront publishing, off switch, audit',
       run(check) {
         const s = fresh();
         const a = D.submitFamilyOrder(s, fam({ allergy: true, notes: 'Shellfish allergy, no crayfish', lines: [{ id: 'fried', size: 'full', qty: 1 }] }));
@@ -126,6 +126,11 @@
         s.settings.clockOverride = '2026-12-07T10:00:00';
         D.submitFamilyOrder(s, fam({ phone: '469-555-0600', date: '2026-12-12' }));
         check('Identical family order (phone in another format) blocked as DUPLICATE', has(D.submitFamilyOrder(s, fam({ phone: '(469) 555-0600', date: '2026-12-12' })), 'DUPLICATE'));
+        check('Storefront: helper cannot edit dishes; owner hides Peppered Goat Meat and it cannot be ordered', code(D.updateDish(s, 'pgoat', { hidden: true }, 'helper')) === 'FORBIDDEN' && D.updateDish(s, 'pgoat', { hidden: true, desc: 'Back next month' }, 'owner').ok && has(D.submitFamilyOrder(s, fam({ phone: '469-555-0650', lines: [{ id: 'pgoat', size: 'full', qty: 1 }] })), 'UNAVAILABLE'));
+        const pub = D.exportCatalog(s, 'owner'), other = fresh();
+        check('Published catalog carries no PINs; another device loads it and sees the change', pub.ok && !('ownerPin' in pub.catalog.settings) && D.importCatalog(other, pub.catalog, 'system').ok && D.getOrder(other, 'x') === undefined && other.menu.find(m => m.id === 'pgoat').hidden === true);
+        const badCat = JSON.parse(JSON.stringify(pub.catalog)); badCat.catalogVersion = 99; badCat.menu[0].sizes[0].price = -5;
+        check('A tampered catalog (negative price) is refused whole', code(D.importCatalog(other, badCat, 'system')) === 'BAD_CATALOG' && other.menu[0].sizes[0].price === 70);
         D.updateSettings(s, { orderingOpen: false }, 'owner');
         check('Off switch: new family order and event both refused', code(D.submitFamilyOrder(s, fam({ phone: '469-555-0700' }))) === 'ORDERING_PAUSED' && code(D.submitEventRequest(s, evt({ phone: '469-555-0701', date: '2027-02-06' }))) === 'ORDERING_PAUSED');
         check('Audit intact, then an edited entry is detected', D.verifyAudit(s) === -1 && ((s.audit[2].detail = 'edited'), D.verifyAudit(s) === 2));

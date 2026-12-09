@@ -5,6 +5,15 @@
   function load() { try { const r = localStorage.getItem(KEY); if (r) return D.createStore(JSON.parse(r)); } catch (e) { /* ignore */ } const s = D.createStore(); D.seedDemo(s); return s; }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* memory only */ } }
   let store = load(); save();
+  const ART = window.DOAL_ART;
+  // Every customer's browser picks up the owner's latest published catalog (data/catalog.json in the repo).
+  try {
+    fetch('data/catalog.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(cat => {
+      if (!cat) return;
+      const r = D.importCatalog(store, cat, 'system', false);
+      if (r.ok && !r.skipped) { save(); render(); }
+    }).catch(() => {});
+  } catch (e) { /* offline or file missing: keep local data */ }
   const ui = { view: 'order', lane: 'family', role: null, tab: 'orders', cart: {}, fam: { delivery: false, time: '17:00' }, ev: { dishes: [], time: '16:00', staffCount: 0, staffHours: 4, delivery: false }, result: null, laneFilter: 'all' };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,12 +24,19 @@
   const errList = errs => '<div class="errors"><b>We could not take this:</b><ul>' + errs.map(e => '<li>' + esc(e.msg) + '</li>').join('') + '</ul></div>';
   const S = () => store.settings;
   const minDate = days => D.isoDate(D.addDays(D.now(store), days));
+  const pic = (m, cls) => '<div class="' + (cls || 'pic') + '">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="' + esc(m.name) + '" loading="lazy">' : ART.art(m)) + '</div>';
+  const visibleMenu = () => store.menu.filter(m => !m.hidden);
+  function hero() {
+    return '<section class="hero">' + ART.heroPattern() + '<div class="hero-text"><h1>' + esc(S().businessName) + '</h1><p>' + esc(S().tagline) + '</p>' +
+      '<div class="hero-pills"><span>Family orders · ' + S().familyLeadHours + ' h notice</span><span>Events &amp; parties · ' + S().eventLeadDays + ' days notice</span><span>Pickup or delivery</span></div></div></section>' +
+      (S().announcement ? '<div class="banner announce">' + esc(S().announcement) + '</div>' : '');
+  }
   function dialog(html) { document.getElementById('dlgBody').innerHTML = html; document.getElementById('dlg').showModal(); }
   const closeDialog = () => document.getElementById('dlg').close();
 
   // ---------------------------------------------------------------- CUSTOMER: order
   function viewOrder() {
-    let h = '';
+    let h = hero();
     if (!S().orderingOpen) h += '<div class="banner bad">DOAL FOODS is not taking orders right now. Please check back later.</div>';
     h += '<div class="subnav"><button data-act="lane" data-lane="family"' + (ui.lane === 'family' ? ' class="on"' : '') + '>Family order</button><button data-act="lane" data-lane="event"' + (ui.lane === 'event' ? ' class="on"' : '') + '>Event or party</button></div>';
     h += ui.lane === 'family' ? familyForm() : eventForm();
@@ -43,9 +59,9 @@
     const p = D.priceLines(store, lines), u = D.usage(store, f.date);
     let h = '<div class="banner info">Family orders need ' + S().familyLeadHours + ' hours notice and are paid in full before cooking. ' +
       (D.parseDate(f.date) ? 'On ' + fmtDate(f.date) + ' the kitchen has <b>' + Math.max(0, S().dayServingsCap - u.servings) + '</b> servings left.' : '') + '</div>';
-    h += '<div class="two"><div><h2>Menu</h2><div class="grid">';
-    store.menu.forEach(m => {
-      h += '<div class="card dish"><h4>' + esc(m.name) + '</h4><div class="meta">' + (m.allergens.length ? 'Contains: ' + esc(m.allergens.join(', ')) : 'No listed allergens') + '</div>';
+    h += '<div class="two"><div><h2>Menu</h2><div class="grid menu-grid">';
+    visibleMenu().forEach(m => {
+      h += '<div class="card dish">' + pic(m) + '<h4>' + esc(m.name) + '</h4>' + (m.desc ? '<div class="desc">' + esc(m.desc) + '</div>' : '') + '<div class="meta">' + (m.allergens.length ? 'Contains: ' + esc(m.allergens.join(', ')) : 'No listed allergens') + '</div>';
       m.sizes.forEach(z => {
         const k = m.id + ':' + z.size, q = ui.cart[k] || 0;
         h += '<div class="row"><span><span class="price">' + money(z.price) + '</span> <span class="muted">' + z.label + (z.servings > 1 ? ' · serves ~' + z.servings : '') + '</span></span>' +
@@ -77,7 +93,7 @@
       '<div><label>Serving staff (people)</label><input type="number" min="0" data-ev="staffCount" value="' + esc(f.staffCount) + '"></div>' +
       '<div><label>Hours of service</label><input type="number" min="0" data-ev="staffHours" value="' + esc(f.staffHours) + '"></div></div>' +
       '<h3 style="margin-top:16px">Choose dishes</h3><div class="chips">' +
-      store.menu.map(m => '<label class="chip' + (f.dishes.indexOf(m.id) >= 0 ? ' on' : '') + '"><input type="checkbox" data-dish="' + m.id + '"' + (f.dishes.indexOf(m.id) >= 0 ? ' checked' : '') + '> ' + esc(m.name) + '</label>').join('') + '</div></div>';
+      visibleMenu().map(m => '<label class="chip' + (f.dishes.indexOf(m.id) >= 0 ? ' on' : '') + '">' + pic(m, 'thumb') + '<input type="checkbox" data-dish="' + m.id + '"' + (f.dishes.indexOf(m.id) >= 0 ? ' checked' : '') + '> ' + esc(m.name) + '</label>').join('') + '</div></div>';
     h += '<div class="card"><h3>Contact & estimate</h3>' + contactFields(f, 'ev') + '<div class="summary" style="margin-top:14px">';
     if (plan && plan.lines.length) {
       plan.lines.forEach(l => { h += '<div class="line"><span>' + l.qty + ' × ' + esc(l.name) + ' (' + l.label + ')</span><span>' + money(l.line) + '</span></div>'; });
@@ -140,7 +156,7 @@
       app.innerHTML = '<div class="card" style="max-width:380px"><h2>Kitchen</h2><label>PIN</label><input type="password" id="pin" inputmode="numeric"><button class="btn" style="margin-top:12px" data-act="login">Sign in</button><p class="muted">Demo: owner 2468 · helper 1357. Prototype sign-in only.</p>' + (ui.loginErr ? '<div class="errors">Wrong PIN.</div>' : '') + '</div>';
       return;
     }
-    const tabs = [['orders', 'Orders'], ['calendar', 'Calendar'], ['prep', 'Prep list'], ['metrics', 'Metrics'], ['audit', 'Audit log'], ['settings', 'Settings']];
+    const tabs = [['orders', 'Orders'], ['calendar', 'Calendar'], ['prep', 'Prep list'], ['storefront', 'Storefront'], ['metrics', 'Metrics'], ['audit', 'Audit log'], ['settings', 'Settings']];
     let h = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">Kitchen</h2>' + pill(ui.role.toUpperCase()) +
       '<span class="muted">Clock: ' + D.now(store).toLocaleString() + (S().clockOverride ? ' (simulated)' : '') + '</span><button class="btn alt sm" style="margin-left:auto" data-act="logout">Sign out</button></div>';
     if (!S().orderingOpen) h += '<div class="banner bad">OFF SWITCH ON: new orders and bookings are refused.</div>';
@@ -151,6 +167,7 @@
     if (ui.tab === 'metrics') h += tabMetrics();
     if (ui.tab === 'audit') h += tabAudit();
     if (ui.tab === 'settings') h += tabSettings();
+    if (ui.tab === 'storefront') h += tabStorefront();
     app.innerHTML = h;
   }
 
@@ -232,6 +249,48 @@
     return h;
   }
 
+  function tabStorefront() {
+    if (ui.role !== 'owner') return '<div class="banner warn">Only the owner can change what customers see.</div>';
+    const s = S();
+    let h = '<div class="banner info"><b>This is the back office for the customer pages.</b> Edits show in this browser at once. To show them to <b>every</b> customer, click <b>Publish</b> at the bottom and upload the file it downloads (steps below). Live catalog version: <b>' + (store.catalogVersion || 0) + '</b>.</div>';
+    h += '<div class="card"><h3>Shop front</h3><div class="grid" style="grid-template-columns:1fr 2fr">' +
+      '<div><label>Business name</label><input type="text" data-sf="businessName" value="' + esc(s.businessName) + '"></div>' +
+      '<div><label>Tagline under the name</label><input type="text" data-sf="tagline" value="' + esc(s.tagline) + '"></div></div>' +
+      '<label>Announcement banner (leave empty to hide). E.g. "No orders 24–26 Dec: Merry Christmas!"</label><input type="text" data-sf="announcement" value="' + esc(s.announcement) + '">' +
+      '<label>How to pay (shown to customers)</label><input type="text" data-sf="payHandle" value="' + esc(s.payHandle) + '">' +
+      '<button class="btn" style="margin-top:12px" data-act="saveShopFront">Save shop front</button></div>';
+    h += '<div class="card" style="margin-top:14px"><h3>Dishes customers see</h3><p class="muted">Upload a photo of your own food to replace the drawing (JPEG or PNG; it is shrunk automatically). Untick “Show” to hide a dish without deleting it.</p><div class="sf-list">';
+    store.menu.forEach(m => {
+      h += '<div class="sf-row' + (m.hidden ? ' off' : '') + '">' + pic(m, 'sf-pic') + '<div class="sf-fields">' +
+        '<div class="grid" style="grid-template-columns:2fr 1fr"><div><label>Name</label><input type="text" data-dish-f="' + m.id + ':name" value="' + esc(m.name) + '"></div>' +
+        '<div><label>Allergens (comma-separated)</label><input type="text" data-dish-f="' + m.id + ':allergens" value="' + esc(m.allergens.join(', ')) + '"></div></div>' +
+        '<label>Description</label><input type="text" maxlength="160" data-dish-f="' + m.id + ':desc" value="' + esc(m.desc || '') + '">' +
+        '<div class="sf-bottom">' + m.sizes.map(z => '<span><label>' + z.label + ' $</label><input type="number" step="0.5" data-dish-p="' + m.id + ':' + z.size + '" value="' + z.price + '"></span>').join('') +
+        '<label class="check"><input type="checkbox" data-dish-f="' + m.id + ':show"' + (m.hidden ? '' : ' checked') + '> Show</label>' +
+        '<label class="btn alt sm filebtn">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" data-photo="' + m.id + '"></label>' +
+        (m.photo ? '<button class="btn alt sm" data-act="rmPhoto" data-id="' + m.id + '">Use drawing</button>' : '') +
+        '<button class="btn sm" data-act="saveDish" data-id="' + m.id + '">Save</button></div></div></div>';
+    });
+    h += '</div></div>';
+    h += '<div class="card" style="margin-top:14px"><h3>Add a dish</h3><div class="grid">' +
+      '<div><label>Name</label><input type="text" id="ndName"></div><div><label>Sold as</label><select id="ndType"><option value="pan">Half / full pan</option><option value="plate">Per plate</option></select></div>' +
+      '<div><label>Half pan or plate price $</label><input type="number" id="ndP1"></div><div><label>Full pan price $ (pans only)</label><input type="number" id="ndP2"></div>' +
+      '<div><label>Drawing style (until you add a photo)</label><select id="ndArt">' + ART.kinds.map(k => '<option>' + k + '</option>').join('') + '</select></div>' +
+      '<div><label>Allergens</label><input type="text" id="ndAll"></div></div><label>Description</label><input type="text" id="ndDesc" maxlength="160">' +
+      '<button class="btn" style="margin-top:12px" data-act="addDish">Add dish</button></div>';
+    h += '<div class="card" style="margin-top:14px"><h3>Publish to every customer</h3><ol class="steps"><li>Click <b>Download catalog.json</b>.</li><li>On GitHub open <b>omotoyeligali-ops/doal-foods-orders</b>, go to the <b>data</b> folder, choose <b>Add file → Upload files</b>, drop in <b>catalog.json</b> and click <b>Commit changes</b>.</li><li>Within a few minutes every customer sees the new menu, prices, photos and rules.</li></ol>' +
+      '<button class="btn" data-act="publish">Download catalog.json</button> <label class="btn alt filebtn">Load a catalog file<input type="file" accept="application/json" id="loadCat"></label>' +
+      '<p class="muted">Logins (PINs), orders and the test clock are never put in the published file.</p></div>';
+    return h;
+  }
+
+  /** Shrink an uploaded photo to at most 640 px wide JPEG so it stays small. */
+  function shrinkPhoto(file, cb) {
+    const fr = new FileReader();
+    fr.onload = () => { const img = new Image(); img.onload = () => { const w = Math.min(640, img.width), h = Math.round(img.height * w / img.width); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h); let q = 0.82, d = c.toDataURL('image/jpeg', q); while (d.length > 380000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } cb(d); }; img.onerror = () => cb(null); img.src = fr.result; };
+    fr.readAsDataURL(file);
+  }
+
   function quoteDialog(o) {
     let h = '<h3>Quote for ' + o.id + ' — ' + esc(o.eventType) + '</h3><p class="muted">' + o.guests + ' guests · ' + fmtDate(o.date) + ' ' + o.time + (o.delivery ? ' · deliver to ' + esc(o.address) : ' · pickup') + '</p>' +
       (o.notes ? '<p><b>Client note:</b> “' + esc(o.notes) + '”</p>' : '') + (o.allergy ? '<p class="errors">Allergy declared. Write what you agreed with the client.</p>' : '') +
@@ -265,6 +324,8 @@
     if (t.dataset.act === 'qty') rer = true;
     if (t.dataset.act === 'laneFilter') { ui.laneFilter = t.value; rer = true; }
     if (t.dataset.act === 'prepDate') { ui.prepDate = t.value; rer = true; }
+    if (t.dataset.photo && t.files && t.files[0]) { const id = t.dataset.photo; shrinkPhoto(t.files[0], d => { flash(d ? D.updateDish(store, id, { photo: d }, ui.role) : { ok: false, errors: [{ msg: 'That file could not be read as an image.' }] }, 'Photo saved for ' + store.menu.find(m => m.id === id).name + '. Publish to show it to customers.'); }); return; }
+    if (t.id === 'loadCat' && t.files && t.files[0]) { const fr = new FileReader(); fr.onload = () => { let c = null; try { c = JSON.parse(fr.result); } catch (e) { /* bad json */ } const r = c ? D.importCatalog(store, c, ui.role, true) : { ok: false, errors: [{ msg: 'Not a JSON file.' }] }; flash(r, 'Catalog loaded.'); }; fr.readAsText(t.files[0]); return; }
     if (rer) setTimeout(renderKeepFocus, 0);
   });
 
@@ -306,6 +367,16 @@
     if (act === 'receipts') { const o = D.getOrder(store, id); dialog('<h3>Receipts — ' + o.id + '</h3>' + o.receipts.map(r => '<div class="copybox" style="margin-bottom:8px">' + esc(r) + '</div>').join('') + '<p class="muted">Copy and send to the customer. The app does not send messages itself.</p>'); }
     if (act === 'done') flash(D.markCompleted(store, id, ui.role), id + ' closed.');
     if (act === 'cancel') { const r = prompt('Reason for cancelling ' + id + '?'); if (r !== null) { const res = D.cancelOrder(store, id, ui.role, r); flash(res, id + ' cancelled.' + (res.ok && res.order.paidToDate ? ' Refund due: ' + money(res.order.refundDue) + '.' : '')); } }
+    if (act === 'saveShopFront') { const p = {}; app.querySelectorAll('[data-sf]').forEach(i => { p[i.dataset.sf] = i.value.trim(); }); if (!p.businessName) p.businessName = 'DOAL FOODS'; const r = D.updateSettings(store, p, ui.role); flash(r, r.changed && r.changed.length ? 'Shop front saved. Publish to show it to customers.' : 'No changes.'); }
+    if (act === 'saveDish') {
+      const g = k => { const n = app.querySelector('[data-dish-f="' + id + ':' + k + '"]'); return n ? (n.type === 'checkbox' ? n.checked : n.value) : undefined; };
+      const prices = {}; app.querySelectorAll('[data-dish-p^="' + id + ':"]').forEach(i => { prices[i.dataset.dishP.split(':')[1]] = i.value; });
+      const r = D.updateDish(store, id, { name: g('name'), desc: g('desc'), allergens: g('allergens'), hidden: !g('show'), prices: prices }, ui.role);
+      flash(r, r.changed && r.changed.length ? 'Saved: ' + r.changed.join('; ') + '. Publish to show customers.' : 'No changes.');
+    }
+    if (act === 'rmPhoto') flash(D.updateDish(store, id, { photo: '' }, ui.role), 'Photo removed; the drawing is back.');
+    if (act === 'addDish') { const v = x => document.getElementById(x).value; const r = D.addDish(store, { name: v('ndName'), type: v('ndType'), halfPrice: v('ndP1'), platePrice: v('ndP1'), fullPrice: v('ndP2'), art: v('ndArt'), allergens: v('ndAll'), desc: v('ndDesc') }, ui.role); flash(r, r.ok ? 'Added ' + r.dish.name + '. Publish to show customers.' : ''); }
+    if (act === 'publish') { const r = D.exportCatalog(store, ui.role); if (r.ok) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r.catalog, null, 1)], { type: 'application/json' })); a.download = 'catalog.json'; a.click(); } flash(r, 'catalog.json (version ' + (r.ok ? r.catalog.catalogVersion : '') + ') downloaded. Now upload it to the data folder on GitHub.'); }
     if (act === 'kill') { const next = !S().orderingOpen; flash(D.updateSettings(store, { orderingOpen: next }, ui.role), 'Orders are now ' + (next ? 'OPEN' : 'PAUSED') + '.'); }
     if (act === 'saveSettings') { const p = {}; app.querySelectorAll('[data-set]').forEach(i => { p[i.dataset.set] = i.dataset.set === 'deliveryZips' ? i.value.split(',').map(z => z.trim()).filter(Boolean) : Number(i.value); }); const r = D.updateSettings(store, p, ui.role); flash(r, r.changed && r.changed.length ? 'Saved: ' + r.changed.join('; ') : 'No changes.'); }
     if (act === 'savePrices') { const ch = []; app.querySelectorAll('[data-price]').forEach(i => { const k = i.dataset.price.split(':'); const r = D.updatePrice(store, k[0], k[1], i.value, ui.role); if (r.changed) ch.push.apply(ch, r.changed); }); flash({ ok: true }, ch.length ? 'Saved: ' + ch.join('; ') : 'No changes.'); }
