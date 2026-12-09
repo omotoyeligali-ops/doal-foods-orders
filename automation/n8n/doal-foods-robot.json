@@ -20,7 +20,7 @@
     },
     {
       "id": "n1",
-      "name": "Every 15 minutes",
+      "name": "Every hour (safety net)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -31,8 +31,8 @@
         "rule": {
           "interval": [
             {
-              "field": "minutes",
-              "minutesInterval": 15
+              "field": "hours",
+              "hoursInterval": 1
             }
           ]
         }
@@ -225,12 +225,12 @@
       "parameters": {
         "width": 820,
         "height": 340,
-        "content": "## DOAL FOODS robot (n8n Cloud, real-time)\n**Real time:** the Google Sheet calls the webhook whenever an order is placed, paid, approved or cancelled; the robot re-reads the sheet and sends receipts, confirmations, quotes and allergy alerts within seconds.\n**Every 15 minutes:** safety net for anything missed. **Every morning 7:00:** deposit & balance reminders and the cook's daily digest.\n\n**Set up:** open **Settings**: paste the Apps Script web-app URL, kitchen key, ownerEmail and a webhookToken. Copy the **Production URL** of the webhook node into the sheet script (N8N_WEBHOOK_URL) with the same token. Keep **dryRun = true** for the first day (messages go to the sheet's Outbox tab), then set it to false and **Activate**.\n\n**Guards:** webhook token checked; max 20 emails per run (here and in the sheet), 80 a day; each message sent once; no emails for cancelled orders; the robot never changes orders or money.\n**Off switch:** toggle the workflow inactive (5 seconds)."
+        "content": "## DOAL FOODS robot (n8n Cloud, real-time)\n**Real time:** the Google Sheet calls the webhook whenever an order is placed, paid, approved or cancelled; the robot re-reads the sheet and sends receipts, confirmations, quotes and allergy alerts within seconds.\n**Every hour:** safety net for anything missed. **Every morning 7:00:** deposit & balance reminders and the cook's daily digest.\n\n**Set up:** open **Settings**: paste the Apps Script web-app URL, kitchen key, ownerEmail and a webhookToken. Copy the **Production URL** of the webhook node into the sheet script (N8N_WEBHOOK_URL) with the same token. Keep **dryRun = true** for the first day (messages go to the sheet's Outbox tab), then set it to false and **Activate**.\n\n**Guards:** webhook token checked; max 20 emails per run (here and in the sheet), 80 a day; each message sent once; no emails for cancelled orders; the robot never changes orders or money.\n**Off switch:** toggle the workflow inactive (5 seconds)."
       }
     }
   ],
   "connections": {
-    "Every 15 minutes": {
+    "Every hour (safety net)": {
       "main": [
         [
           {
