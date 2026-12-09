@@ -17,10 +17,21 @@ DOAL FOODS is a home kitchen in the Rowlett, TX area cooking Nigerian food. Cust
 2. **Order → Event or party:** choose a date at least 14 days out, guests and dishes; watch the estimate; request a quote.
 3. **Kitchen:** sign in with owner PIN `2468` (helper `1357` has fewer rights). Review the event quote (discount capped at 10%), record the deposit, then the balance. Try a wrong amount or a reused reference.
 4. **Calendar, Prep list, Metrics, Audit log:** see capacity per day, what to cook, money owed and every action, including blocked ones.
-5. **Settings:** pause all orders (off switch), change capacity or terms, or simulate the clock to test lead times, the guest-count lock and deposit deadlines.
-6. **Run tests:** 5 automated test cases (47 checks) against the same rules engine.
+5. **Storefront** (owner): edit what customers see (announcement, dish names, descriptions, photos, prices, allergens, show/hide, new dishes), then **Publish**.
+6. **Settings:** pause all orders (off switch), change capacity or terms, or simulate the clock to test lead times, the guest-count lock and deposit deadlines.
+7. **Run tests:** 5 automated test cases (50 checks) against the same rules engine.
 
 Demo customers are fictional. Data lives only in your browser; **Settings → Reset demo data** restores it.
+
+## Back office: changing what customers see
+
+The **Kitchen → Storefront** tab is the back office. Edits show in that browser at once. To show them to every customer:
+
+1. Click **Download catalog.json**.
+2. On GitHub, open this repo's `data` folder → **Add file → Upload files** → drop in `catalog.json` → **Commit changes**.
+3. Every customer's page loads the new `data/catalog.json` within a few minutes (GitHub Pages refresh).
+
+The catalog holds the menu, photos, prices, announcement and public rules. PINs, orders and the test clock are never published. A malformed or tampered catalog (e.g. a negative price) is refused whole.
 
 ## The six layers in code
 
@@ -40,7 +51,9 @@ index.html        app shell
 css/style.css     styling
 js/rules.js       rules engine: every decision and guard
 js/app.js         UI only (renders and calls rules.js)
-js/tests.js       5 test cases, 47 checks (Part 7)
+js/art.js         original dish illustrations and header pattern, drawn in code
+data/catalog.json the published menu, photos and rules every customer loads
+js/tests.js       5 test cases, 50 checks (Part 7)
 js/run-tests.js   command-line runner:  node js/run-tests.js
 tests.html        browser test runner
 ```
@@ -55,6 +68,8 @@ tests.html        browser test runner
 | Playwright + headless Chrome | Clicking through the UI end to end to check it works |
 | Git + GitHub | Version control |
 | GitHub Pages | Hosting the live app |
+| SVG (drawn in code) | Original dish illustrations and the patterned header; no stock photos |
+| Canvas API | Shrinking the owner's uploaded dish photos before saving |
 | Claude (Anthropic) | AI assistant: drafted the code, tests and parts of the report. See AI disclosure in the report. |
 
 ## Prototype limits (honest list)
