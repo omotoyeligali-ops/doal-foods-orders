@@ -89,3 +89,38 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:.85rem;color:var(--ink);margin:0;cursor:pointer;background:#fff}
 .chip.on{border-color:var(--green);background:var(--green-2)}
 .dish .row{margin-top:6px}
+/* ---- pictures & storefront ---- */
+.hero{position:relative;border-radius:16px;overflow:hidden;margin-bottom:16px;min-height:180px;display:flex;align-items:center}
+.hero>svg{position:absolute;inset:0;width:100%;height:100%}
+.hero-text{position:relative;padding:28px 30px;color:#fff;max-width:680px}
+.hero-text h1{margin:0;font-size:2.1rem;letter-spacing:.5px}
+.hero-text p{margin:6px 0 14px;font-size:1.05rem;opacity:.95}
+.hero-pills{display:flex;flex-wrap:wrap;gap:8px}
+.hero-pills span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);padding:5px 12px;border-radius:999px;font-size:.82rem}
+.banner.announce{background:#fff4e6;color:var(--pepper);font-weight:600;border:1px solid #ffd8a8}
+.menu-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.dish{padding:0;overflow:hidden}
+.dish>h4,.dish>.desc,.dish>.meta,.dish>.row{margin-left:14px;margin-right:14px}
+.dish>.row:last-child{margin-bottom:14px}
+.pic{aspect-ratio:16/10;overflow:hidden;background:#f5f1e8}
+.pic svg,.pic img{width:100%;height:100%;display:block;object-fit:cover}
+.dish h4{margin-top:10px}
+.desc{font-size:.83rem;color:var(--ink);opacity:.8}
+.thumb{width:34px;height:23px;border-radius:5px;overflow:hidden;flex:none}
+.thumb svg,.thumb img{width:100%;height:100%;display:block;object-fit:cover}
+.chip input{margin:0}
+.sf-list{display:flex;flex-direction:column;gap:12px}
+.sf-row{display:flex;gap:14px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.sf-row.off{opacity:.55}
+.sf-pic{width:150px;flex:none;aspect-ratio:3/2;border-radius:10px;overflow:hidden}
+.sf-pic svg,.sf-pic img{width:100%;height:100%;display:block;object-fit:cover}
+.sf-fields{flex:1;min-width:0}
+.sf-bottom{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px}
+.sf-bottom span{display:flex;flex-direction:column}
+.sf-bottom span input{width:100px}
+.sf-bottom .check{margin:0 0 8px}
+.filebtn{position:relative;overflow:hidden;display:inline-block}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.steps{margin:0 0 12px 18px;padding:0}
+.steps li{margin-bottom:4px}
+@media (max-width:700px){.sf-row{flex-direction:column}.sf-pic{width:100%}.hero-text h1{font-size:1.6rem}}
