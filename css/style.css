@@ -124,3 +124,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .steps{margin:0 0 12px 18px;padding:0}
 .steps li{margin-bottom:4px}
 @media (max-width:700px){.sf-row{flex-direction:column}.sf-pic{width:100%}.hero-text h1{font-size:1.6rem}}
+.syncbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.85rem;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:12px}
+.syncbar .dot{width:9px;height:9px;border-radius:50%;background:#adb5bd}
+.syncbar .dot.on{background:var(--green)}
+.syncbar button{margin-left:auto}
