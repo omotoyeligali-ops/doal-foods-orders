@@ -5,12 +5,12 @@ Two pieces turn the Order Desk into a system that runs on its own:
 | Piece | What it does | Runs where |
 |---|---|---|
 | **Shared order sheet** (`apps-script/Code.gs`) | Stores every order from every phone and laptop in one Google Sheet; lets the Kitchen on any device sync; sends emails for the robot | Google Apps Script, inside the "DOAL FOODS Orders" Google Sheet |
-| **The robot** (`n8n/doal-foods-robot.json`) | Every 15 minutes: receipts, order confirmations, event quotes, alerts to the cook for allergy notes and quotes waiting. Every morning at 7: deposit and balance reminders and the cook's daily digest | n8n (the tool from class) |
+| **The robot** (`n8n/doal-foods-robot.json`) | **Real time:** the moment an order is placed, paid, approved or cancelled, the sheet pings n8n and the robot sends receipts, confirmations, quotes and allergy alerts within seconds. Every 15 minutes: a safety-net check. Every morning at 7: deposit and balance reminders and the cook's daily digest | **n8n Cloud** (runs 24/7, no laptop needed) |
 
 ```
-Customer phone ─┐                     ┌─ every 15 min ─┐
-Kitchen laptop ─┼─► Google Sheet ◄────┤   n8n robot    ├─► emails to customers + the cook
-Any device    ──┘   (Apps Script)     └─ daily 7:00 ───┘
+Customer phone ─┐                  ping on every change ─┐
+Kitchen laptop ─┼─► Google Sheet ─────────────────────────►  n8n Cloud robot ─► emails to customers + the cook
+Any device    ──┘   (Apps Script) ◄── reads orders ──────── (+ every 15 min, daily 7:00)
 ```
 
 The robot only *tells people things*. It never confirms an order, records a payment or changes a price; those stay with the rules engine and the cook.
@@ -29,17 +29,18 @@ The robot only *tells people things*. It never confirms an order, records a paym
 2. Paste the `/exec` URL and the kitchen key → **Save & sync**. The green dot in the Kitchen shows it is connected.
 3. **Storefront → Download catalog.json** and upload it to the repo's `data` folder, so every customer's browser also sends its orders to the sheet.
 
-### 3. The n8n robot
-1. In n8n: **Workflows → Import from file** → `n8n/doal-foods-robot.json`.
-2. Open the **Settings** node: paste the `/exec` URL and kitchen key, set `ownerEmail` to the cook's email. Leave `dryRun = true`.
-3. Click **Test workflow**. Messages appear in the sheet's **Outbox** tab; nothing is emailed.
-4. After a day of checking the Outbox, set `dryRun = false` and switch the workflow to **Active**.
-   (n8n on a laptop only runs while the laptop is on; n8n Cloud runs all the time.)
+### 3. The n8n Cloud robot
+1. Sign in at **app.n8n.cloud**. **Create workflow → ⋯ → Import from file** → `n8n/doal-foods-robot.json`.
+2. Open the **Settings** node: paste the `/exec` URL and kitchen key, set `ownerEmail` to the cook's email, and choose a `webhookToken` (any long phrase). Leave `dryRun = true`.
+3. Open the **Order changed (webhook)** node and copy its **Production URL**. In the sheet's Apps Script set `N8N_WEBHOOK_URL` to it and `WEBHOOK_TOKEN` to the same phrase, then **Deploy → Manage deployments → Edit → New version**.
+4. **Activate** the workflow. Place a test order: within seconds the message appears in the sheet's **Outbox** tab (nothing is emailed in dry run).
+5. After a day of checking the Outbox, set `dryRun = false`.
 
 ## Guards (all in code)
 
 | Risk | Guard | Where |
 |---|---|---|
+| A stranger wakes the robot repeatedly | The webhook needs the token; the robot re-reads the sheet itself and never trusts the ping's content; dedupe and caps still apply | n8n Plan messages, `Code.gs` |
 | A bug emails customers in a loop | Max 20 emails per run (checked in n8n **and** in the sheet), max 80 per day, each message key sent once (Sent tab) | `plan.js`, `Code.gs` |
 | Emails before anyone has checked them | `dryRun = true` by default: messages go to the Outbox tab | n8n Settings, `Code.gs` |
 | Someone outside fakes a paid order | Without the kitchen key the sheet only accepts new unpaid orders and the customer's own cancel / guest change (phone must match); max 200 customer writes a day | `Code.gs` |
@@ -52,7 +53,7 @@ The robot only *tells people things*. It never confirms an order, records a paym
 
 ```
 node automation/tests/test-plan.js          # 14 checks: what the robot sends, dedupe, reminders, cap
-node automation/tests/test-apps-script.js   # 22 checks: sheet trust rules, customer limits, email guards
+node automation/tests/test-apps-script.js   # 24 checks: sheet trust rules, customer limits, email guards
 ```
 
 Both run against the real rules engine (`js/rules.js`) with a simulated Google Sheet. The live Google and n8n connections are checked by the dry run in step 3.
